@@ -327,7 +327,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
     }
     if (game_options.open && canvas->HitAt(x, y).hit == LibraryHit::GameOptionSelect) {
         const auto target = canvas->HitAt(x, y);
-        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions().size()) {
+        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions(game_options.foreign).size()) {
             requested_game_option = target.index;
             dirty = true;
         }

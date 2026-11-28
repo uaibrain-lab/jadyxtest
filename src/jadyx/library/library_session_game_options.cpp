@@ -14,16 +14,12 @@ void LibrarySession::OpenGameOptions(bool on_game) {
     if (actions & Options && on_game && !game_options.open && !settings && !configuration.open &&
         !panel.BindingEditorOpen() && !loading && !picker && !validation.valid() && !scan.entries.empty()) {
         if (selected >= scan.entries.size()) { actions = 0; return; }
-        if (IsForeignMedia(ClassifyMediaPath(scan.entries[selected].launch_path))) {
-            notice = Tr(T::UniversalEngineUnavailable);
-            actions = 0;
-            dirty = true;
-            return;
-        }
+        const bool foreign = IsForeignMedia(ClassifyMediaPath(scan.entries[selected].launch_path));
         if (!network_portal.BlockForLocalOperation()) {
             notice=Tr(T::NetworkBusy); actions=0; dirty=true;
         } else {
         game_options = {true, selected};
+        game_options.foreign = foreign;
         requested_game_option = 0;
         options_notice.clear();
         actions = 0;
@@ -45,8 +41,8 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (actions & (PreviousTab | NextTab)) {
         if (can_switch && !manager_modal) {
             requested_game_option = actions & PreviousTab ?
-                (game_options.selected + GameOptions().size() - 1) % GameOptions().size() :
-                (game_options.selected + 1) % GameOptions().size();
+                (game_options.selected + GameOptions(game_options.foreign).size() - 1) % GameOptions(game_options.foreign).size() :
+                (game_options.selected + 1) % GameOptions(game_options.foreign).size();
             dirty = true;
         }
         actions &= ~(PreviousTab | NextTab);
@@ -61,9 +57,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         else {
             if (actions) dirty = true;
             if (actions & (Left | PreviousTab)) requested_game_option =
-                (game_options.selected + GameOptions().size() - 1) % GameOptions().size();
+                (game_options.selected + GameOptions(game_options.foreign).size() - 1) % GameOptions(game_options.foreign).size();
             if (actions & (Right | NextTab)) requested_game_option =
-                (game_options.selected + 1) % GameOptions().size();
+                (game_options.selected + 1) % GameOptions(game_options.foreign).size();
             if (actions & (Down | Play)) EnterGameOptionsPane(game_options, has_manager_tabs);
             actions &= ~(Left | Right | PreviousTab | NextTab | Up | Down | Play);
         }
@@ -114,7 +110,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     else if (game_options.page == GameOption::Mods && mod_session) HandleModsPane(now);
     else if (game_options.page == GameOption::Cheats && cheat_session && (actions || requested_manager_tab))
         HandleCheatsPane(now);
-    else if (actions && GameOptions()[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
+    else if (actions && GameOptions(game_options.foreign)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
     else if (actions) HandlePlainOption(now);
     actions = 0;
 }
@@ -122,9 +118,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
 void LibrarySession::ActivateGameOption(TimePoint now) {
     game_options.activate = false;
     dirty = true; // The title may arrive with no input: nothing else redraws the pane.
-    game_options.page = GameOptionHasManager(GameOptions()[game_options.selected]) ?
-        std::optional{GameOptions()[game_options.selected]} : std::nullopt;
-    if (GameOptions()[game_options.selected] == GameOption::Graphics) {
+    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign)[game_options.selected]) ?
+        std::optional{GameOptions(game_options.foreign)[game_options.selected]} : std::nullopt;
+    if (GameOptions(game_options.foreign)[game_options.selected] == GameOption::Graphics) {
         const auto& game = scan.entries[game_options.game];
         game_graphics_id = game.program_id;
         game_graphics = game.program_id ? LoadGameGraphics(game.program_id) : GameGraphics{};
@@ -425,7 +421,23 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & bit) HandleGameOptionsInput(game_options, input);
     };
 
-    const auto option = GameOptions()[game_options.selected];
+    const auto option = GameOptions(game_options.foreign)[game_options.selected];
+    if (option == GameOption::Favorite) {
+        if (actions & Quit) game_options.open = false;
+        else if (actions & Play) {
+            const auto path = scan.entries[game_options.game].launch_path;
+            auto updated = favorites;
+            if (updated.contains(path)) updated.erase(path);
+            else updated.insert(path);
+            if (SaveFavorites(updated)) {
+                favorites = std::move(updated);
+                game_options.open = false;
+                RefreshPlay(path);
+            } else Notify(now, T::PinSaveFailed);
+        }
+        dirty = true;
+        return;
+    }
     if (!GameOptionHasManager(option)) send(Play, GameOptionsInput::Confirm);
     send(Quit, GameOptionsInput::Back);
     if (option == GameOption::Remove && (game_options.confirm_discard || game_options.discard)) {

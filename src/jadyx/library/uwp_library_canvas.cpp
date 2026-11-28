@@ -3051,8 +3051,12 @@ private:
                 Type(body, TypeRole::BodyLarge, 80, 298, 1120, Palette::TextHint, 1, TextAlign::Leading, 3);
                 if (!action.empty()) Prompt(PromptKey(Navigation::Play).letters, Palette::Text, action, 80, 404);
             };
-            const auto option = GameOptions()[view.page.selected];
-            if (option == GameOption::Pulse) {
+            const auto option = GameOptions(view.page.foreign)[view.page.selected];
+            if (option == GameOption::Favorite) {
+                const auto& source = game.source_name;
+                const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
+                in_place(option, body, Tr(game.pinned ? T::Unpin : T::Pin));
+            } else if (option == GameOption::Pulse) {
                 const auto pulse = game.pulse_saved.empty() ? std::wstring{Tr(T::PulseNone)} :
                     I18n::Format(game.pulse_current ? T::PulseSavedOn : T::PulseSavedOther, {game.pulse_saved});
                 const auto discard = I18n::Format(T::PulseDiscardConfirm, {PromptKey(Navigation::Play).letters});
@@ -3138,7 +3142,7 @@ private:
             Type(about, TypeRole::Label, about_left, top + 17, 1224 - about_left, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
-        const auto options = GameOptions();
+        const auto options = GameOptions(view.page.foreign);
         const float sections = G::SectionsTop - offset;
         Round(56, sections, 1168, G::SectionsHeight, G::SectionsHeight / 2, Palette::Surface);
         Badge(keyboard ? L"Q" : nintendo ? L"L" : L"LB", 80, sections + G::SectionsHeight / 2, Palette::Text);
