@@ -110,7 +110,9 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const bool configured = !frame_limit ||
             (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
-        if (handle && configured && boot(handle, native_game.c_str()) == 1) {
+        // Closing during synchronous creation/configuration must not start a guest.
+        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+        if (handle && configured && !closed && boot(handle, native_game.c_str()) == 1) {
             bool saw_running = false;
             bool chord_released = false;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
@@ -150,9 +152,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         }
     } catch (...) { WriteDiag("Xenia: host session exception"); }
     // A failed release still owns the CoreWindow. Do not restore Eden.
-    if (handle && !release(handle)) {
-        WriteDiag("Xenia: release failed; refusing to restore host presenter");
-        return NativeXeniaReleaseFailed;
+    if (handle) {
+        bool released = false;
+        try { released = release(handle) == 1; }
+        catch (...) { WriteDiag("Xenia: release raised an exception"); }
+        if (!released) {
+            WriteDiag("Xenia: release failed; refusing to restore host presenter");
+            return NativeXeniaReleaseFailed;
+        }
     }
     return closed ? 0 : result;
 }
