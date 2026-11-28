@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <future>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <windows.h>
@@ -72,11 +73,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Version = uint32_t (*)();
     using Create = void* (*)(IUnknown*, uint32_t, uint32_t, const wchar_t*);
     using Boot = int (*)(void*, const wchar_t*);
+    using SetFrameLimit = int (*)(void*, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
     const auto boot = reinterpret_cast<Boot>(GetProcAddress(module, "uaibrain_xenia_core_boot_v1"));
+    const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
     if (!version || !create || !boot || !tick || !release || version() != 1)
@@ -94,7 +97,20 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
         handle = create(static_cast<IUnknown*>(surface.core_window), surface.width, surface.height, root.c_str());
-        if (handle && boot(handle, native_game.c_str()) == 1) {
+        // Optional additive ABI: older packaged engines retain their default pacing.
+        // A small per-engine setting is read before graphics initialization.
+        uint32_t frame_limit = 0;
+        {
+            std::ifstream settings(root / L"frame_limit.txt");
+            unsigned value = 0;
+            char trailing = 0;
+            if ((settings >> value) && !(settings >> trailing) &&
+                (value == 30 || value == 60)) frame_limit = value;
+        }
+        const bool configured = !frame_limit ||
+            (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
+        if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
+        if (handle && configured && boot(handle, native_game.c_str()) == 1) {
             bool saw_running = false;
             bool chord_released = false;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
