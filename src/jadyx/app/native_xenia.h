@@ -90,13 +90,16 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     void* handle = nullptr;
     int result = 2;
     std::optional<PlaySession> history;
+    CoreWindow::Activated_revoker activation;
     try {
-        auto activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
         });
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
+        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+        if (closed) return 0;
         handle = create(static_cast<IUnknown*>(surface.core_window), surface.width, surface.height, root.c_str());
         // Optional additive ABI: older packaged engines retain their default pacing.
         // A small per-engine setting is read before graphics initialization.
