@@ -7,6 +7,8 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
+#include <algorithm>
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Storage.h>
@@ -122,7 +124,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         if (handle && configured && !closed && boot(handle, native_game.c_str()) == 1) {
             bool saw_running = false;
-            bool chord_released = false;
+            std::vector<Gamepad> released_pads;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
@@ -157,24 +159,26 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // A disconnected controller must not terminate the guest.
                 // Require a fresh, focused release before accepting the exit chord.
                 if (!focused) {
-                    chord_released = false;
+                    released_pads.clear();
                 } else {
                     try {
-                        bool pressed = false;
-                        bool has_controller = false;
+                        std::vector<Gamepad> next_released;
+                        bool exit_requested = false;
                         for (const auto& pad : Gamepad::Gamepads()) {
-                            has_controller = true;
-                            if ((pad.GetCurrentReading().Buttons & chord) == chord) {
-                                pressed = true;
-                                break;
+                            const auto buttons = pad.GetCurrentReading().Buttons;
+                            const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
+                            if ((buttons & chord) == chord) {
+                                if (armed) exit_requested = true;
+                            } else if ((buttons & chord) == GamepadButtons::None || armed) {
+                                next_released.push_back(pad);
                             }
                         }
-                        // An empty controller list is not a physical button release.
-                        if (!has_controller) chord_released = false;
-                        else if (!pressed) chord_released = true;
-                        if (pressed && chord_released) { result = RETURN_TO_LIBRARY; break; }
+                        // Only the same continuously observed controller can arm
+                        // and trigger exit. Disconnects and focus loss disarm it.
+                        released_pads.swap(next_released);
+                        if (exit_requested) { result = RETURN_TO_LIBRARY; break; }
                     } catch (...) {
-                        chord_released = false;
+                        released_pads.clear();
                     }
                 }
                 if (!saw_running && std::chrono::steady_clock::now() >= deadline) break;
