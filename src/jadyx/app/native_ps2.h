@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <future>
 #include <string>
+#include <vector>
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Storage.h>
@@ -44,18 +46,27 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     if (!NativePs2Staged() || !NativePs2Candidate(path)) return NativePs2Unavailable;
     // Resolve only the existing authorized game-folder token, not arbitrary USB paths.
     // The physical path is transient; history and focus continue using the logical path.
+    using namespace winrt::Windows::UI::Core;
+    bool window_closed = false;
+    bool focused = true;
+    bool input_focus_lost = false;
+    CoreWindow::Closed_revoker closed;
+    CoreWindow::Activated_revoker activation;
     std::wstring native_game;
     try {
+        closed = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { window_closed = true; });
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+            if (!focused) input_focus_lost = true;
+        });
         if (IsStoragePath(path)) {
-            bool closed = false;
-            auto close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
                 window.Dispatcher().ProcessEvents(winrt::Windows::UI::Core::CoreProcessEventsOption::ProcessAllIfPresent);
                 ::Sleep(16);
             }
             native_game = task.get();
-            if (closed) return 0;
+            if (window_closed) return 0;
             if (native_game.empty()) { WriteDiag("PS2: authorized media has no direct FromApp access"); return 16; }
         } else {
             native_game = winrt::to_hstring(path).c_str();
@@ -80,8 +91,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     int result = 2;
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+        if (window_closed) return 0;
         attached = api->attach_xaml_surface(surface.core_window, surface.width, surface.height) != 0;
-        if (attached && api->is_ready() &&
+        if (!window_closed && attached && api->is_ready() &&
             api->boot_disc(native_game.c_str(), local.c_str(), 0) == UAIBRAIN_PS2_V2_BOOT_ACCEPTED) {
             using namespace winrt::Windows::UI::Core;
             using namespace winrt::Windows::Gaming::Input;
@@ -90,13 +102,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             constexpr auto shutdown_limit = std::chrono::minutes(1);
             const auto startup_deadline = Clock::now() + startup_limit;
             auto shutdown_deadline = Clock::time_point::max();
-            bool window_closed = false;
-            const auto closed = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) {
-                window_closed = true;
-            });
             bool saw_active = false;
             bool exit_requested = false;
-            bool chord_released = false;
+            // Require a release from the same connected pad, while focused.
+            std::vector<Gamepad> released_pads;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             for (;;) {
@@ -115,15 +124,28 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     // time yet. Never add a foreign title to Eden's playtime.bin.
                     try { PlaySession history{path, 0}; } catch (...) {}
                 }
-                bool pressed = false;
-                for (const auto& pad : Gamepad::Gamepads()) {
-                    if ((pad.GetCurrentReading().Buttons & chord) == chord) { pressed = true; break; }
+                bool exit_chord = false;
+                if (input_focus_lost || !focused) {
+                    released_pads.clear();
+                    input_focus_lost = false;
                 }
-                if (!pressed) chord_released = true;
+                if (focused) {
+                    const auto pads = Gamepad::Gamepads();
+                    std::erase_if(released_pads, [&](const auto& known) {
+                        for (const auto& pad : pads) if (pad == known) return false;
+                        return true;
+                    });
+                    for (const auto& pad : pads) {
+                        const bool pressed = (pad.GetCurrentReading().Buttons & chord) == chord;
+                        const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
+                        if (!pressed && !armed) released_pads.push_back(pad);
+                        if (pressed && armed) exit_chord = true;
+                    }
+                }
                 const auto now = Clock::now();
                 const bool startup_expired = !saw_active && now >= startup_deadline;
                 if (!exit_requested && (window_closed || startup_expired ||
-                                        (pressed && chord_released))) {
+                                        exit_chord)) {
                     if (startup_expired) WriteDiag("PS2: VM startup deadline exceeded; requesting stop");
                     exit_requested = true;
                     shutdown_deadline = now + shutdown_limit;
@@ -149,6 +171,6 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("PS2: release failed; refusing another engine in this process");
         return NativePs2ReleaseFailed;
     }
-    return result;
+    return window_closed ? 0 : result;
 }
 } // namespace Jadyx
