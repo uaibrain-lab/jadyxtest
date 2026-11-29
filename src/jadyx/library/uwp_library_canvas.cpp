@@ -1682,7 +1682,8 @@ private:
     void DrawNetworkConnection(const ConfigurationPanel& configuration) {
         using namespace LibraryLayout;
         const auto& network = configuration.network;
-        Type(Tr(T::NetworkConnection), TypeRole::HeadlineLarge, Margin, 40, 700, Palette::Text);
+        Type(Tr(T::NetworkConnection), TypeRole::HeadlineLarge, Margin, 40, 800, Palette::Text);
+        Round(Margin, 92, 1280 - 2 * Margin, 1, 0, 0xffffff, 0.09f);
         constexpr float card_x = Margin, card_y = 112, card_w = 660, card_h = 330, inner = card_x + 28, inner_w = card_w - 56;
         Card(card_x, card_y, card_w, card_h);
         Type(Upper(Tr(T::UpdateGuideAddress)), TypeRole::Caps, inner, card_y + 24, inner_w, Palette::TextSecondary);
@@ -1749,8 +1750,13 @@ private:
         for (std::size_t i = 0; i < rows.size(); ++i) {
             const bool focused = configuration.network_action == i + 1;
             const float y = card_y + static_cast<float>(i) * 64;
-            Round(rows_x, y, rows_w, 54, 12, focused ? Palette::Accent : Palette::Surface);
-            Type(Tr(rows[i].first), TypeRole::BodyLarge, rows_x + 20, y + 14, rows_w - 40, focused ? Palette::OnAccent : Palette::Text);
+            if (focused) FocusGlow(rows_x, y, rows_w, 54, 14, 1);
+            Round(rows_x, y, rows_w, 54, 14, focused ? Palette::RowActive : Palette::Surface);
+            Outline(rows_x + 0.5f, y + 0.5f, rows_w - 1, 53, 13.5f, 0xffffff,
+                    focused ? 0.18f : 0.06f);
+            if (focused) Round(rows_x + 4, y + 10, 3, 34, 1.5f, Palette::Accent);
+            Type(Tr(rows[i].first), TypeRole::LabelLarge, rows_x + 20, y + 17, rows_w - 58, Palette::Text);
+            Chevron(rows_x + rows_w - 21, y + 27, focused ? Palette::Text : Palette::TextSecondary);
             AddHit(rows_x, y, rows_w, 54, LibraryHit::NetworkAction, i + 1);
         }
         if (configuration.network_action >= 1 && configuration.network_action <= rows.size())
@@ -3135,9 +3141,9 @@ private:
             const float top = G::HeroTop - offset;
             Cover(game, 56, top, G::HeroHeight);
             const float title_left = 56 + G::HeroHeight + 16;
-            const float title_width = std::min(MeasureType(game.name, TypeRole::HeadlineMedium), 640.0f);
-            Type(game.name, TypeRole::HeadlineMedium, title_left, top + 6, title_width + 4, Palette::Text);
-            // Who made it, its version and its build, on the title's line.
+            const float title_width = 1224 - title_left;
+            Type(game.name, TypeRole::HeadlineMedium, title_left, top + 2, title_width, Palette::Text);
+            // Keep secondary metadata below the title, not competing for its width.
             std::wstring about = game.developer;
             const auto add = [&](std::wstring_view part) {
                 if (part.empty()) return;
@@ -3151,13 +3157,14 @@ private:
                 for (auto byte : game.build_id) { build += hex[byte >> 4]; build += hex[byte & 15]; }
                 add(build);
             }
-            const float about_left = title_left + title_width + 20;
-            Type(about, TypeRole::Label, about_left, top + 17, 1224 - about_left, Palette::TextHint);
+            Type(about, TypeRole::Label, title_left, top + 37, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
         const auto options = GameOptions(view.page.foreign);
         const float sections = G::SectionsTop - offset;
         Round(56, sections, 1168, G::SectionsHeight, G::SectionsHeight / 2, Palette::Surface);
+        Outline(56.5f, sections + 0.5f, 1167, G::SectionsHeight - 1,
+                G::SectionsHeight / 2 - 0.5f, 0xffffff, 0.09f);
         Badge(keyboard ? L"Q" : nintendo ? L"L" : L"LB", 80, sections + G::SectionsHeight / 2, Palette::Text);
         Badge(keyboard ? L"E" : nintendo ? L"R" : L"RB", 1200, sections + G::SectionsHeight / 2, Palette::Text);
         // The bar spans the bumpers' gap, shared by however many options there are.
