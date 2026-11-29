@@ -815,6 +815,13 @@ GamepadInput::GamepadInput(std::vector<InputStep> script_)
     : gamepad{std::make_shared<InputCommon::VirtualGamepad>(std::string{ENGINE})},
       amiibo{std::make_shared<InputCommon::VirtualAmiibo>(std::string{AMIIBO_ENGINE})},
       script{std::move(script_)}, options{LoadControllerOptions()} {
+    // Each native Eden session owns its input requests. A previous game or
+    // another engine must not leave a pending quit/menu request for this boot.
+    quit_requested.store(false, std::memory_order_relaxed);
+    game_menu_requested.store(false, std::memory_order_relaxed);
+    game_menu_open_requested.store(false, std::memory_order_relaxed);
+    ResetKeyboardKeys();
+    SetTextEntryActive(false);
     InitializeKeyboardBindings();
     Common::Input::RegisterInputFactory(std::string{ENGINE},
                                         std::make_shared<InputCommon::InputFactory>(gamepad));
