@@ -140,7 +140,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     }
                 } catch (...) {} // retain the launch dimensions if display information is unavailable
                 const int state = tick(handle, width, height, focused ? 1 : 0);
-                if (history) history->Tick(state == 1 && focused);
+                // The engine may pump CoreWindow events inside tick. Do not poll
+                // input or record play time after a close delivered by that pump.
+                if (closed) { result = 0; break; }
+                if (history) {
+                    try { history->Tick(state == 1 && focused); }
+                    catch (...) { history.reset(); }
+                }
                 if (state == -1 || state < -1 || state > 2) break;
                 if (state == 2) { result = saw_running ? RETURN_TO_LIBRARY : 2; break; }
                 if (state == 1 && !saw_running) {
