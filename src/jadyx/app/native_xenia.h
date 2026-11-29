@@ -144,12 +144,25 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
                 }
-                bool pressed = false;
-                for (const auto& pad : Gamepad::Gamepads()) {
-                    if ((pad.GetCurrentReading().Buttons & chord) == chord) { pressed = true; break; }
+                // A disconnected controller must not terminate the guest.
+                // Require a fresh, focused release before accepting the exit chord.
+                if (!focused) {
+                    chord_released = false;
+                } else {
+                    try {
+                        bool pressed = false;
+                        for (const auto& pad : Gamepad::Gamepads()) {
+                            if ((pad.GetCurrentReading().Buttons & chord) == chord) {
+                                pressed = true;
+                                break;
+                            }
+                        }
+                        if (!pressed) chord_released = true;
+                        if (pressed && chord_released) { result = RETURN_TO_LIBRARY; break; }
+                    } catch (...) {
+                        chord_released = false;
+                    }
                 }
-                if (!pressed) chord_released = true;
-                if (focused && pressed && chord_released) { result = RETURN_TO_LIBRARY; break; }
                 if (!saw_running && std::chrono::steady_clock::now() >= deadline) break;
                 ::Sleep(16);
             }
