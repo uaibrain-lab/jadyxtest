@@ -56,9 +56,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+                // Once Closed is delivered, stop dispatching against the closing window.
+                // The async resolver still owns its work; wait for it before leaving.
+                if (closed) { task.wait(); return 0; }
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 ::Sleep(16);
             }
+            if (closed) return 0;
             native_game = task.get();
         } else {
             native_game = winrt::to_hstring(path).c_str();
