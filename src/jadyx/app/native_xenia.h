@@ -109,7 +109,22 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const auto root = local / L"xenia";
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         if (closed) return 0;
-        handle = create(static_cast<IUnknown*>(surface.core_window), surface.width, surface.height, root.c_str());
+        // The library may have released its presenter before a display resize.
+        // Re-read the current physical viewport before creating the guest.
+        uint32_t initial_width = surface.width, initial_height = surface.height;
+        try {
+            const auto bounds = window.Bounds();
+            const auto scale = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
+            if (bounds.Width > 0 && bounds.Height > 0 && scale > 0) {
+                initial_width = static_cast<uint32_t>(bounds.Width * scale + 0.5);
+                initial_height = static_cast<uint32_t>(bounds.Height * scale + 0.5);
+            }
+        } catch (...) {} // retain the last known physical viewport
+        if (!surface.core_window || !initial_width || !initial_height) {
+            WriteDiag("Xenia: invalid initial CoreWindow surface");
+            return NativeXeniaUnavailable;
+        }
+        handle = create(static_cast<IUnknown*>(surface.core_window), initial_width, initial_height, root.c_str());
         // Optional additive ABI: older packaged engines retain their default pacing.
         // A small per-engine setting is read before graphics initialization.
         uint32_t frame_limit = 0;
