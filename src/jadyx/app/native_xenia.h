@@ -49,8 +49,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     bool closed = false;
     bool focused = true;
     std::wstring native_game;
+    // Keep the close subscription alive across media resolution, boot and release.
+    CoreWindow::Closed_revoker close;
     try {
-        auto close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+        close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
@@ -89,7 +91,6 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     int result = 2;
     std::optional<PlaySession> history;
     try {
-        auto close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
         auto activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
         });
