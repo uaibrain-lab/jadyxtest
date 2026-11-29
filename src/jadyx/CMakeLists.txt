@@ -401,15 +401,16 @@ if (JADYX_XENIA_RUNTIME_DIR)
     # The upstream embedded build emits its runtime DLLs and provenance in one directory.
     # Stage only DLLs from that explicitly selected directory, never a standalone executable.
     file(GLOB _xenia_runtime_dlls CONFIGURE_DEPENDS "${JADYX_XENIA_RUNTIME_DIR}/*.dll")
+    set(_xenia_stage_commands
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jadyx>/licenses/xenia")
     foreach (_xenia_file IN LISTS _xenia_runtime_dlls)
         get_filename_component(_xenia_name "${_xenia_file}" NAME)
         set_source_files_properties("${_xenia_file}" PROPERTIES
             VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "." HEADER_FILE_ONLY TRUE)
         target_sources(jadyx PRIVATE "${_xenia_file}")
-        add_custom_command(TARGET jadyx POST_BUILD
+        list(APPEND _xenia_stage_commands
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/${_xenia_name}"
-            VERBATIM)
+                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/${_xenia_name}")
     endforeach()
     # Keep engine attribution separate from the host's own license.
     foreach (_xenia_name IN ITEMS LICENSE source-revision.txt)
@@ -420,10 +421,17 @@ if (JADYX_XENIA_RUNTIME_DIR)
         set_source_files_properties("${_xenia_file}" PROPERTIES
             VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "licenses/xenia" HEADER_FILE_ONLY TRUE)
         target_sources(jadyx PRIVATE "${_xenia_file}")
-        add_custom_command(TARGET jadyx POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jadyx>/licenses/xenia"
+        list(APPEND _xenia_stage_commands
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/licenses/xenia/${_xenia_name}"
-            VERBATIM)
+                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/licenses/xenia/${_xenia_name}")
     endforeach()
+
+    # Refresh staged binaries even when only the external runtime changes and
+    # the host executable does not relink. TARGET_FILE_DIR does not create an
+    # implicit target dependency under CMP0112 (NEW, CMake >= 3.31).
+    add_custom_target(jadyx_stage_xenia
+        ${_xenia_stage_commands}
+        COMMENT "Staging embedded Xenia runtime and provenance"
+        VERBATIM)
+    add_dependencies(jadyx jadyx_stage_xenia)
 endif()
