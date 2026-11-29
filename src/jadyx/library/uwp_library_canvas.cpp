@@ -605,7 +605,7 @@ private:
         using namespace LibraryLayout;
         Type(L"J A D Y X", TypeRole::HeadlineSmall, Margin, HeaderTop + 6, 200, Palette::Text);
         const float mark = Margin + MeasureType(L"J A D Y X", TypeRole::HeadlineSmall) + 14;
-        Type(view.panel.xbox ? L"SERIES X|S" : L"PC", TypeRole::Caps, mark, HeaderTop + 13, 160, Palette::TextSecondary);
+
         // The tabs, with the bumpers that switch them at their ends.
         const std::vector<std::wstring_view> tabs{Tr(T::TabHome), Tr(T::TabLibrary), Tr(T::Online), Tr(T::TabSettings)};
         const auto active = static_cast<std::size_t>(view.tab);
@@ -621,8 +621,14 @@ private:
         const bool nintendo = prompt_family == PromptFamily::Nintendo;
         const std::wstring_view previous = keyboard ? L"Q" : nintendo ? L"L" : L"LB";
         const std::wstring_view next = keyboard ? L"E" : nintendo ? L"R" : L"RB";
+        // Keep the platform label out of the tab/badge hit area in longer locales.
+        const bool main_tabs = !view.game_options.game && !view.game_options.content;
+        const float platform_room = left - mark - (main_tabs ? BadgeWidth(previous) + 22 : 12);
+        const std::wstring_view platform = view.panel.xbox ? L"SERIES X|S" : L"PC";
+        if (platform_room >= MeasureType(platform, TypeRole::Caps) + 4)
+            Type(platform, TypeRole::Caps, mark, HeaderTop + 13, platform_room, Palette::TextSecondary);
         // On a management page bumpers belong to its categories, as in the reference.
-        if (!view.game_options.game && !view.game_options.content) {
+        if (main_tabs) {
             Badge(previous, left - 10 - BadgeWidth(previous) / 2, middle, Palette::TextSecondary);
             Badge(next, left + width + 10 + BadgeWidth(next) / 2, middle, Palette::TextSecondary);
         }
@@ -637,9 +643,18 @@ private:
         const std::wstring_view name = nextendo_user                              ? std::wstring_view{nextendo_name}
                                        : view.system.settings.user_name.empty() ? DefaultUserName
                                                                                 : std::wstring_view{view.system.settings.user_name};
-        const float name_width = std::min(MeasureType(name, TypeRole::LabelLarge) + 2, 150.0f);
+        SYSTEMTIME time_of_day{};
+        GetLocalTime(&time_of_day);
+        const auto clock = FormatClock(time_of_day.wHour, time_of_day.wMinute, view.system.settings.clock_24h);
+        const float clock_width = MeasureType(clock, TypeRole::LabelLarge) + 2;
+        const float reserved = 40 + 16 + 16 + clock_width + 16 + PadWidth +
+                               (view.battery.known ? BatteryWidth + 8 : 0);
+        const float tab_end = left + width + (main_tabs ? BadgeWidth(next) + 22 : 12);
+        const float name_budget = std::max(0.0f, 1280 - Margin - reserved - tab_end);
+        const float name_width = std::min({MeasureType(name, TypeRole::LabelLarge) + 2, 150.0f, name_budget});
         float right = 1280 - Margin - name_width;
-        Type(name, TypeRole::LabelLarge, right, middle - 10, name_width, Palette::Text);
+        if (name_width >= 20)
+            Type(name, TypeRole::LabelLarge, right, middle - 10, name_width, Palette::Text);
         right -= 10 + 30;
         if (auto* picture = nextendo_user ? AvatarBitmap(nx.avatar) : nullptr) {
             const bool live = nx.view.phase == Network::Nextendo::Phase::Ready;
@@ -653,14 +668,8 @@ private:
         }
         right -= 16;
         Round(right, middle - 11, 1, 22, 0, 0xffffff, 0.18f);
-        SYSTEMTIME time_of_day{};
-        GetLocalTime(&time_of_day);
-        const auto clock = FormatClock(time_of_day.wHour, time_of_day.wMinute, view.system.settings.clock_24h);
-        {
-            const float clock_width = MeasureType(clock, TypeRole::LabelLarge) + 2;
-            right -= 16 + clock_width;
-            Type(clock, TypeRole::LabelLarge, right, middle - 10, clock_width, Palette::Text);
-        }
+        right -= 16 + clock_width;
+        Type(clock, TypeRole::LabelLarge, right, middle - 10, clock_width, Palette::Text);
         const float status_right = right - 16;
         if (view.battery.known) {
             right -= 16 + BatteryWidth;
@@ -1023,7 +1032,7 @@ private:
             x += ControlPrompt(Navigation::Play, Tr(change ? T::Change : T::Open), x, y);
             if (view.graphics.open) x += ControlPrompt(Navigation::Refresh, Tr(T::GraphicsReset), x, y);
             ControlPrompt(Navigation::Back, Tr(configuration.busy ? T::Cancel : T::Back), x, y);
-            // The version is on the page's kicker; its notices take the corner.
+            // Notices take the corner; the build stays visible when there is no notice.
             std::wstring notice;
             unsigned color = Palette::TextHint;
             if (configuration.busy) {
@@ -1037,7 +1046,8 @@ private:
                 notice = configuration.notice;
                 color = Palette::Warning;
             }
-            Type(notice, TypeRole::Label, 1280 - Margin - 600, y + 8, 600, color, 1, TextAlign::Trailing);
+            Type(notice.empty() ? version_text : notice, TypeRole::Label, 1280 - Margin - 600, y + 8, 600,
+                 notice.empty() ? Palette::TextSecondary : color, 1, TextAlign::Trailing);
             return;
         } else {
             const bool shelf = view.tab == LibraryTab::Library;
@@ -2601,11 +2611,8 @@ private:
         const std::size_t category = SettingsCategory(view);
         const bool in_pane = view.system.open || view.graphics.open || configuration.files || view.controller_panel;
         // The page's kicker: what it is and which build is installed.
-        const auto kicker = Upper(Tr(T::SettingsTitle));
-        const float kicker_width = MeasureType(kicker, TypeRole::Caps);
-        Type(kicker, TypeRole::Caps, Margin, 92, kicker_width + 4, Palette::TextSecondary);
-        Type(L"·", TypeRole::Label, Margin + kicker_width + 12, 92, 12, Palette::TextSecondary, 0.6f);
-        Type(L"Jadyx " + version_text, TypeRole::Label, Margin + kicker_width + 28, 92, 300, Palette::TextHint);
+        Type(Upper(Tr(T::SettingsTitle)), TypeRole::Caps, Margin, 96, SettingsListWidth,
+             Palette::TextSecondary);
         // The categories.
         static constexpr std::array<ConfigurationIcon, HomeRowCount> icons{
             ConfigurationIcon::Settings, ConfigurationIcon::Display, ConfigurationIcon::Controller,
@@ -2616,12 +2623,12 @@ private:
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
             const float w = SettingsListWidth, h = SettingsListHeight;
             const bool chosen = i == category;
-            if (chosen && !in_pane) {
-                FocusGlow(x, y, w, h, 14, 1);
-                Round(x, y, w, h, 14, 0x333537);
-            } else if (chosen) {
-                Round(x, y, w, h, 14, Palette::RowActive, 0.9f);
-            }
+            if (chosen && !in_pane) FocusGlow(x, y, w, h, 14, 1);
+            Round(x, y, w, h, 14, chosen ? Palette::RowActive : Palette::Surface,
+                  chosen ? 0.95f : 0.44f);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 13.5f, 0xffffff,
+                    chosen ? 0.16f : 0.05f);
+            if (chosen) Round(x + 4, y + 12, 3, h - 24, 1.5f, Palette::Accent);
             std::wstring summary;
             if (i == HomeSystem) {
                 summary = SystemRowValue(view.system, SystemPage::UserName) + L" · " +
@@ -2641,7 +2648,8 @@ private:
                     KeysValue(status) + L" · " + FirmwareValue(status);
             }
             const unsigned color = chosen ? Palette::Text : Palette::TextSecondary;
-            Icon(icons[i], x + 18, y + (h - 22) / 2, color, 22);
+            Round(x + 12, y + (h - 36) / 2, 36, 36, 10, Palette::Graphite, 0.85f);
+            Icon(icons[i], x + 19, y + (h - 22) / 2, color, 22);
             // Focus only brightens the entry: its text keeps its size and place.
             Type(Tr(titles[i]), TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
             Type(summary, TypeRole::Label, x + 56, y + 31, w - 92, chosen ? Palette::TextHint : Palette::TextSecondary,
@@ -2732,12 +2740,12 @@ private:
     }
     void DrawSettingsRow(const SettingsRow& row, float x, float y, float w, float h, bool focused, float alpha) {
         using Kind = SettingsRow::Kind;
-        if (focused) {
-            FocusGlow(x, y, w, h, 12, 1);
-            Round(x, y, w, h, 12, 0x333537);
-        } else {
-            Round(x, y, w, h, 12, Palette::Canvas, 0.55f);
-        }
+        if (focused) FocusGlow(x, y, w, h, 12, 1);
+        Round(x, y, w, h, 12, focused ? Palette::RowActive : Palette::Canvas,
+              focused ? 0.95f : 0.48f);
+        Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 11.5f, 0xffffff,
+                focused ? 0.15f : 0.04f);
+        if (focused) Round(x + 3, y + 10, 3, h - 20, 1.5f, Palette::Accent);
         const float middle = y + h / 2;
         float right = x + w - 16;
         // The control at the right, drawn first: the texts take the room it leaves.
@@ -2748,16 +2756,20 @@ private:
             break;
         case Kind::Segments: {
             constexpr float pad = 14, inset = 3, height = 32;
-            float width = 2 * inset;
-            for (const auto& label : row.segments) width += MeasureType(label, TypeRole::LabelLarge) + 2 * pad;
+            float natural = 0;
+            for (const auto& label : row.segments) natural += MeasureType(label, TypeRole::LabelLarge) + 2 * pad;
+            // Reserve at least 46% of each row for its title and description,
+            // including translated labels and the narrower settings pane.
+            const float scale = natural > 0 ? std::min(1.0f, (w * 0.50f - 2 * inset) / natural) : 1.0f;
+            const float width = natural * scale + 2 * inset;
             right -= width;
             Round(right, middle - height / 2, width, height, 9, Palette::Graphite, 0.9f);
             float cursor = right + inset;
             for (std::size_t i = 0; i < row.segments.size(); ++i) {
-                const float segment = MeasureType(row.segments[i], TypeRole::LabelLarge) + 2 * pad;
+                const float segment = (MeasureType(row.segments[i], TypeRole::LabelLarge) + 2 * pad) * scale;
                 const bool on = i == row.on_segment;
                 if (on) Round(cursor, middle - height / 2 + inset, segment, height - 2 * inset, 7, Palette::Accent);
-                Type(row.segments[i], TypeRole::LabelLarge, cursor, middle - 10, segment,
+                Type(row.segments[i], TypeRole::LabelLarge, cursor + 3, middle - 10, std::max(1.0f, segment - 6),
                      on ? Palette::OnAccent : Palette::TextSecondary, alpha, TextAlign::Center);
                 cursor += segment;
             }
@@ -2765,7 +2777,8 @@ private:
         }
         case Kind::Choice: {
             // A capsule with the value; the arrows say left and right change it.
-            const float text = std::min(MeasureType(row.value, TypeRole::LabelLarge) + 4, w * 0.45f);
+            const float text = std::min(MeasureType(row.value, TypeRole::LabelLarge) + 4,
+                                        std::max(1.0f, w * 0.50f - 60));
             const float width = text + 2 * 30;
             right -= width;
             Round(right, middle - 16, width, 32, 9, Palette::Graphite, 0.9f);
@@ -2790,7 +2803,7 @@ private:
             break;
         }
         }
-        const float text_w = right - (x + 18) - 20;
+        const float text_w = std::max(1.0f, right - (x + 18) - 20);
         if (row.hint.empty()) {
             Type(row.title, TypeRole::LabelLarge, x + 18, middle - 10, text_w, Palette::Text, alpha);
         } else {
