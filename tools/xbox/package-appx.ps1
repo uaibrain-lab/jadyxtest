@@ -198,6 +198,10 @@ Copy-Item (Join-Path $repo "dist\uwp\Assets") $layout -Recurse
 
 # Any runtime DLLs the link produced land next to the exe; carry them along.
 Get-ChildItem (Split-Path $exe) -Filter *.dll -ErrorAction SilentlyContinue |
+    # Xenia is staged only by the explicit, provenance-checked runtime path below.
+    # A stale CMake output must neither leak into an Eden-only package nor
+    # conflict with a freshly built Xenia DLL selected for this package.
+    Where-Object { $_.Name -ine 'uaibrain_xenia_embedded.dll' } |
     ForEach-Object { Copy-Item $_.FullName $layout }
 
 # The D3D12 renderer's shader path: spirv_to_dxil.dll translates, dxil.dll (Windows SDK, freely
