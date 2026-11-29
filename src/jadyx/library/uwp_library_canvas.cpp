@@ -3142,7 +3142,7 @@ private:
             Cover(game, 56, top, G::HeroHeight);
             const float title_left = 56 + G::HeroHeight + 16;
             const float title_width = 1224 - title_left;
-            Type(game.name, TypeRole::HeadlineMedium, title_left, top + 2, title_width, Palette::Text);
+            Type(game.name, TypeRole::HeadlineSmall, title_left, top + 2, title_width, Palette::Text);
             // Keep secondary metadata below the title, not competing for its width.
             std::wstring about = game.developer;
             const auto add = [&](std::wstring_view part) {
@@ -3157,7 +3157,7 @@ private:
                 for (auto byte : game.build_id) { build += hex[byte >> 4]; build += hex[byte & 15]; }
                 add(build);
             }
-            Type(about, TypeRole::Label, title_left, top + 37, title_width, Palette::TextHint);
+            Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
         const auto options = GameOptions(view.page.foreign);
