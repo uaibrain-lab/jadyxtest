@@ -206,11 +206,6 @@ struct Updater::Impl {
     }
 };
 namespace {
-bool IsXbox() {
-    return winrt::Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() ==
-           L"Windows.Xbox";
-}
-
 Runtime ProductionRuntime() {
     Runtime runtime;
     const auto package = winrt::Windows::ApplicationModel::Package::Current();
