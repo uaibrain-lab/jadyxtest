@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Development-only integration gate: no deployment or release.
+name: Native PS2 integration
+on:
+  push:
+    branches: [feature/universal-hub]
+    paths:
+      - '.github/workflows/ps2-integration.yml'
+      - 'tools/xbox/package-appx.ps1'
+      - 'tools/xbox/stage-embedded-ps2.py'
+      - 'src/jadyx/app/native_ps2.h'
+      - 'src/jadyx/app/ps2_embedded_core_v2.h'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-ps2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    uses: ./.github/workflows/build.yml
+    with:
+      package: false
+      lto: false
+  ps2:
+    name: Build and stage XBSX2
+    runs-on: windows-2025
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: 2b259577dfbb6740307700e4e50470552804a330
+          path: _ps2-source
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2.0.1
+      - name: Build native core and validate staging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = (Resolve-Path _ps2-source).Path
+          $output = Join-Path $env:RUNNER_TEMP 'ps2-build'
+          & "$source\scripts\Build-EmbeddedHubCore.ps1" -Root $source -OutputDir $output
+          $runtime = (Get-Content (Join-Path $output 'embedded-runtime-dir.txt') -Raw).Trim()
+          & python tools/xbox/stage-embedded-ps2.py $runtime ps2-stage $source
+          if ($LASTEXITCODE -ne 0) { throw 'Native PS2 staging failed' }
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin not found' }
+          $exports = & $dumpbin.FullName /exports (Join-Path $runtime 'uaibrain_ps2_embedded.dll') | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin failed' }
+          foreach ($symbol in @('uaibrain_ps2_core_api_v2','uaibrain_ps2_core_session_state_v2','uaibrain_ps2_core_release_v2')) {
+            if ($exports -notmatch ('(?m)\b' + [regex]::Escape($symbol) + '\s*$')) {
+              throw "Missing embedded PS2 ABI export: $symbol"
+            }
+          }
+          Write-Host 'JADYX_PS2_NATIVE_BUILD_AND_STAGE_OK'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ps2-build-log
+          path: ${{ runner.temp }}/ps2-build/embedded-ps2-msbuild.log
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ps2-runtime
+          path: ps2-stage/
+          if-no-files-found: error
+          retention-days: 7
+  package:
+    name: Single-package integration
+    needs: [host, ps2]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: 2b259577dfbb6740307700e4e50470552804a330
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: jadyx-build
+          path: build-uwp/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: spirv-to-dxil
+          path: mesa-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: ps2-runtime
+          path: ps2-runtime
+      - name: Pack with the existing Jadyx identity
+        shell: powershell
+        env:
+          JADYX_PFX_BASE64: ${{ secrets.JADYX_PFX_BASE64 }}
+          JADYX_PFX_PASSWORD: ${{ secrets.JADYX_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:JADYX_PFX_BASE64 -or !$env:JADYX_PFX_PASSWORD) {
+            throw 'Native build succeeded; signing blocked: existing Jadyx distribution certificate unavailable'
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'jadyx-ps2.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx,[Convert]::FromBase64String(($env:JADYX_PFX_BASE64 -replace '[^A-Za-z0-9+/=]','')))
+            & tools/xbox/package-appx.ps1 -Library -RequireShaders -Ps2RuntimeDir (Resolve-Path ps2-runtime).Path -Ps2ForkSourceDir (Resolve-Path _ps2-source).Path -SpirvToDxil (Resolve-Path mesa-out/spirv_to_dxil.dll).Path -PfxPath $pfx
+            if (!(Test-Path build-uwp/package/jadyx.appx -PathType Leaf)) { throw 'APPX missing' }
+            if (!(Test-Path build-uwp/package/layout/uaibrain_ps2_embedded.dll -PathType Leaf)) { throw 'Native PS2 DLL missing from layout' }
+            Write-Host 'JADYX_PS2_ONE_APPX_BUILD_OK: Xbox gameplay validation pending'
+          } finally {
+            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jadyx-ps2-test-appx
+          path: |
+            build-uwp/package/jadyx.appx
+            build-uwp/package/jadyx.cer
+            build-uwp/package/Microsoft.VCLibs.x64.14.00.appx
+          if-no-files-found: error
+          retention-days: 7
