@@ -50,6 +50,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using namespace winrt::Windows::Gaming::Input;
     bool closed = false;
     bool focused = true;
+    bool input_focus_lost = false;
     std::wstring native_game;
     // Keep the close subscription alive across media resolution, boot and release.
     CoreWindow::Closed_revoker close;
@@ -100,6 +101,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     try {
         activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+            // Remember even a deactivate/reactivate pair delivered in one event pump.
+            if (!focused) input_focus_lost = true;
         });
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
@@ -158,6 +161,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
                 // A disconnected controller must not terminate the guest.
                 // Require a fresh, focused release before accepting the exit chord.
+                if (input_focus_lost) {
+                    released_pads.clear();
+                    input_focus_lost = false;
+                }
                 if (!focused) {
                     released_pads.clear();
                 } else {
