@@ -32,6 +32,8 @@ param(
     # Local development only: prebuilt native PCSX2 runtime and GPL source.
     [string] $Ps2RuntimeDir,
     [string] $Ps2ForkSourceDir,
+    # Build the actual XBSX2 DLL and discover its evaluated MSBuild output before staging.
+    [switch] $BuildPs2,
     [string] $XeniaRuntimeDir,
     [string] $XeniaForkSourceDir,
     # Build the embedded engine from a clean local fork checkout before staging.
@@ -83,10 +85,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if ([bool]$Ps2RuntimeDir -ne [bool]$Ps2ForkSourceDir) {
+if ($BuildPs2 -and (!$Ps2ForkSourceDir -or $Ps2RuntimeDir)) {
+    throw 'BuildPs2 requires Ps2ForkSourceDir and cannot be combined with Ps2RuntimeDir'
+}
+if (!$BuildPs2 -and ([bool]$Ps2RuntimeDir -ne [bool]$Ps2ForkSourceDir)) {
     throw 'Specify both Ps2RuntimeDir and Ps2ForkSourceDir'
 }
-if ($Ps2RuntimeDir -and ($Release -or $Canary -or !$Library)) {
+if (($BuildPs2 -or $Ps2RuntimeDir) -and ($Release -or $Canary -or !$Library)) {
     throw 'Native PS2 staging is limited to local library packages with the existing identity'
 }
 if ($BuildXenia -and (!$XeniaForkSourceDir -or $XeniaRuntimeDir)) {
@@ -148,6 +153,37 @@ if (-not (Test-Path $exe)) {
 }
 Write-Host "exe      : $exe"
 
+if ($BuildPs2) {
+    $Ps2ForkSourceDir = (Resolve-Path -LiteralPath $Ps2ForkSourceDir).Path
+    $revision = (& git -C $Ps2ForkSourceDir rev-parse HEAD | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') {
+        throw 'Cannot determine embedded PS2 source revision'
+    }
+    $dirty = (& git -C $Ps2ForkSourceDir status --porcelain --untracked-files=no | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Embedded PS2 source checkout must be clean' }
+    $builder = Join-Path $Ps2ForkSourceDir 'scripts\Build-EmbeddedHubCore.ps1'
+    if (!(Test-Path -LiteralPath $builder -PathType Leaf)) { throw 'Embedded PS2 build script missing' }
+    $ps2Build = [IO.Path]::GetFullPath((Join-Path $repo "$BuildDir\ps2-embedded-$revision"))
+    $marker = Join-Path $ps2Build 'embedded-runtime-dir.txt'
+    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+    & $builder -Root $Ps2ForkSourceDir -OutputDir $ps2Build -Configuration Release
+    if (!(Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Embedded PS2 build did not produce its runtime marker' }
+    $runtime = [IO.Path]::GetFullPath(([IO.File]::ReadAllText($marker)).Trim()).TrimEnd('\')
+    $allowed = @($ps2Build.TrimEnd('\'), (Join-Path $ps2Build 'pcsx2-uwp').TrimEnd('\'))
+    if ($runtime -notin $allowed) { throw "Unexpected embedded PS2 runtime directory: $runtime" }
+    foreach ($name in @('uaibrain_ps2_embedded.dll', 'uaibrain_ps2_embedded.lib')) {
+        if (!(Test-Path -LiteralPath (Join-Path $runtime $name) -PathType Leaf)) {
+            throw "Embedded PS2 build did not produce $name"
+        }
+    }
+    $builtRevision = (& git -C $Ps2ForkSourceDir rev-parse HEAD | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $builtRevision -ne $revision) { throw 'Embedded PS2 checkout changed during the build' }
+    $dirty = (& git -C $Ps2ForkSourceDir status --porcelain --untracked-files=no | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Embedded PS2 checkout changed during the build' }
+    $Ps2RuntimeDir = $runtime
+    Write-Host "ps2      : $revision ($Ps2RuntimeDir)"
+}
+
 if ($BuildXenia) {
     $XeniaForkSourceDir = (Resolve-Path -LiteralPath $XeniaForkSourceDir).Path
     $revision = (& git -C $XeniaForkSourceDir rev-parse HEAD | Out-String).Trim()
@@ -201,7 +237,7 @@ Get-ChildItem (Split-Path $exe) -Filter *.dll -ErrorAction SilentlyContinue |
     # Xenia is staged only by the explicit, provenance-checked runtime path below.
     # A stale CMake output must neither leak into an Eden-only package nor
     # conflict with a freshly built Xenia DLL selected for this package.
-    Where-Object { $_.Name -ine 'uaibrain_xenia_embedded.dll' } |
+    Where-Object { $_.Name -notin @('uaibrain_xenia_embedded.dll', 'uaibrain_ps2_embedded.dll') } |
     ForEach-Object { Copy-Item $_.FullName $layout }
 
 # The D3D12 renderer's shader path: spirv_to_dxil.dll translates, dxil.dll (Windows SDK, freely
