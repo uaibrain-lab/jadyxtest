@@ -151,13 +151,17 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 } else {
                     try {
                         bool pressed = false;
+                        bool has_controller = false;
                         for (const auto& pad : Gamepad::Gamepads()) {
+                            has_controller = true;
                             if ((pad.GetCurrentReading().Buttons & chord) == chord) {
                                 pressed = true;
                                 break;
                             }
                         }
-                        if (!pressed) chord_released = true;
+                        // An empty controller list is not a physical button release.
+                        if (!has_controller) chord_released = false;
+                        else if (!pressed) chord_released = true;
                         if (pressed && chord_released) { result = RETURN_TO_LIBRARY; break; }
                     } catch (...) {
                         chord_released = false;
