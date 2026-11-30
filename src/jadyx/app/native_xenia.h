@@ -91,8 +91,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
-    if (!version || !create || !boot || !tick || !release || version() != 1)
+    if (!version || !create || !boot || !tick || !release) {
+        WriteDiag("Xenia: required ABI export missing");
         return NativeXeniaUnavailable;
+    }
+    if (version() != 1) {
+        WriteDiag("Xenia: unsupported embedded ABI version");
+        return NativeXeniaUnavailable;
+    }
 
     void* handle = nullptr;
     int result = 2;
@@ -140,7 +146,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
         // Closing during synchronous creation/configuration must not start a guest.
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-        if (handle && configured && !closed && boot(handle, native_game.c_str()) == 1) {
+        int boot_result = 0;
+        if (!handle) WriteDiag("Xenia: engine creation failed");
+        if (handle && configured && !closed) {
+            boot_result = boot(handle, native_game.c_str());
+            if (boot_result != 1) WriteDiag("Xenia: boot rejected, code " + std::to_string(boot_result));
+        }
+        if (boot_result == 1) {
             bool saw_running = false;
             std::vector<Gamepad> released_pads;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
@@ -167,7 +179,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     try { history->Tick(state == 1 && focused); }
                     catch (...) { history.reset(); }
                 }
-                if (state == -1 || state < -1 || state > 2) break;
+                if (state < 0 || state > 2) {
+                    WriteDiag("Xenia: invalid or failed guest state " + std::to_string(state));
+                    break;
+                }
                 if (state == 2) { result = saw_running ? RETURN_TO_LIBRARY : 2; break; }
                 if (state == 1 && !saw_running) {
                     saw_running = true;
@@ -203,7 +218,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                         released_pads.clear();
                     }
                 }
-                if (!saw_running && std::chrono::steady_clock::now() >= deadline) break;
+                if (!saw_running && std::chrono::steady_clock::now() >= deadline) {
+                    WriteDiag("Xenia: guest startup deadline exceeded");
+                    break;
+                }
                 ::Sleep(16);
             }
         }
