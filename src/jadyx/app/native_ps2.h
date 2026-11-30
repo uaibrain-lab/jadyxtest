@@ -81,20 +81,32 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto get_api = reinterpret_cast<GetApi>(GetProcAddress(module, "uaibrain_ps2_core_api_v2"));
     const auto state = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_session_state_v2"));
     const auto release = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_release_v2"));
-    if (!get_api || !state || !release) return NativePs2Unavailable;
+    if (!get_api || !state || !release) { WriteDiag("PS2: ABI export missing"); return NativePs2Unavailable; }
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
         api->struct_size < sizeof(UaiBrainPs2CoreApiV2) || !api->attach_xaml_surface ||
-        !api->is_ready || !api->boot_disc || !api->poll_ui || !api->request_exit)
+        !api->is_ready || !api->boot_disc || !api->poll_ui || !api->request_exit) {
+        WriteDiag("PS2: ABI v2 table invalid");
         return NativePs2Unavailable;
+    }
     bool attached = false;
     int result = 2;
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
         if (window_closed) return 0;
         attached = api->attach_xaml_surface(surface.core_window, surface.width, surface.height) != 0;
-        if (!window_closed && attached && api->is_ready() &&
-            api->boot_disc(native_game.c_str(), local.c_str(), 0) == UAIBRAIN_PS2_V2_BOOT_ACCEPTED) {
+        if (!attached && !window_closed) WriteDiag("PS2: attach_xaml_surface failed");
+        int boot_result = -1;
+        if (!window_closed && attached) {
+            if (!api->is_ready()) {
+                WriteDiag("PS2: engine thread not ready after attach");
+            } else {
+                boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), 0));
+                if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
+                    WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
+            }
+        }
+        if (boot_result == UAIBRAIN_PS2_V2_BOOT_ACCEPTED) {
             using namespace winrt::Windows::UI::Core;
             using namespace winrt::Windows::Gaming::Input;
             using Clock = std::chrono::steady_clock;
@@ -104,6 +116,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             auto shutdown_deadline = Clock::time_point::max();
             bool saw_active = false;
             bool exit_requested = false;
+            int last_state = -1;
             // Require a release from the same connected pad, while focused.
             std::vector<Gamepad> released_pads;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
@@ -112,6 +125,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 api->poll_ui();
                 const int current = state();
+                if (current != last_state) {
+                    WriteDiag("PS2: session state " + std::to_string(last_state) + " -> " +
+                              std::to_string(current));
+                    last_state = current;
+                }
                 if (current == 3 || current == 0) break;
                 if (current == 4) {
                     result = window_closed ? 0 : (saw_active ? RETURN_TO_LIBRARY : 2);
@@ -147,6 +165,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (!exit_requested && (window_closed || startup_expired ||
                                         exit_chord)) {
                     if (startup_expired) WriteDiag("PS2: VM startup deadline exceeded; requesting stop");
+                    else WriteDiag(window_closed ? "PS2: window closed; requesting stop"
+                                                 : "PS2: exit chord; requesting stop");
                     exit_requested = true;
                     shutdown_deadline = now + shutdown_limit;
                     api->request_exit();
@@ -171,6 +191,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("PS2: release failed; refusing another engine in this process");
         return NativePs2ReleaseFailed;
     }
+    WriteDiag("PS2: engine released, result " + std::to_string(window_closed ? 0 : result));
     return window_closed ? 0 : result;
 }
 } // namespace Jadyx
