@@ -14,12 +14,14 @@ void LibrarySession::OpenGameOptions(bool on_game) {
     if (actions & Options && on_game && !game_options.open && !settings && !configuration.open &&
         !panel.BindingEditorOpen() && !loading && !picker && !validation.valid() && !scan.entries.empty()) {
         if (selected >= scan.entries.size()) { actions = 0; return; }
-        const bool foreign = IsForeignMedia(ClassifyMediaPath(scan.entries[selected].launch_path));
+        // The options follow what the file is: Switch games get the managers, PS2 discs their own
+        // menu, any other foreign media only Favorite (game_options_page.h).
+        const auto profile = GameOptionsProfileFor(ClassifyMediaPath(scan.entries[selected].launch_path));
         if (!network_portal.BlockForLocalOperation()) {
             notice=Tr(T::NetworkBusy); actions=0; dirty=true;
         } else {
         game_options = {true, selected};
-        game_options.foreign = foreign;
+        game_options.foreign = profile;
         requested_game_option = 0;
         options_notice.clear();
         actions = 0;
@@ -120,6 +122,13 @@ void LibrarySession::ActivateGameOption(TimePoint now) {
     dirty = true; // The title may arrive with no input: nothing else redraws the pane.
     game_options.page = GameOptionHasManager(GameOptions(game_options.foreign)[game_options.selected]) ?
         std::optional{GameOptions(game_options.foreign)[game_options.selected]} : std::nullopt;
+    if (const auto ps2_page = GameOptions(game_options.foreign)[game_options.selected];
+        GameOptionIsPs2Page(ps2_page)) {
+        // PS2 pages are structural placeholders, not connected to the PS2 runtime yet. Say so
+        // for as long as the page is open (the pane draws the notice; nothing here changes the game).
+        options_notice = std::wstring{Tr(GameOptionHint(ps2_page))};
+        options_notice_until = std::chrono::steady_clock::time_point::max();
+    }
     if (GameOptions(game_options.foreign)[game_options.selected] == GameOption::Graphics) {
         const auto& game = scan.entries[game_options.game];
         game_graphics_id = game.program_id;
@@ -422,6 +431,14 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
     };
 
     const auto option = GameOptions(game_options.foreign)[game_options.selected];
+    if (GameOptionIsPs2Page(option)) {
+        // Placeholder pages act on nothing. B closes the options; LB/RB (handled above) move on.
+        // Remove is deliberately inert: RemoveGame deletes by Switch title id and Eden saves, which
+        // must never be pointed at a PS2 game, so the page only explains that.
+        if (actions & Quit) game_options.open = false;
+        dirty = true;
+        return;
+    }
     if (option == GameOption::Favorite) {
         if (actions & Quit) game_options.open = false;
         else if (actions & Play) {
