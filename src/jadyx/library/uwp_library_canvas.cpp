@@ -3070,8 +3070,32 @@ private:
                 Type(body, TypeRole::BodyLarge, 80, 298, 1120, Palette::TextHint, 1, TextAlign::Leading, 3);
                 if (!action.empty()) Prompt(PromptKey(Navigation::Play).letters, Palette::Text, action, 80, 404);
             };
-            const auto option = GameOptions(view.page.foreign)[view.page.selected];
-            if (option == GameOption::Favorite) {
+            const auto option = GameOptions(view.page.foreign, view.page.ps2)[view.page.selected];
+            if (option == GameOption::Ps2Graphics) {
+                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+                const auto& settings = view.page.ps2_graphics;
+                const std::wstring_view unchanged = pt ? L"Manter motor" : L"Engine setting";
+                const std::wstring resolution = settings.resolution == 0 ? std::wstring{unchanged} :
+                    std::to_wstring(settings.resolution) + L"x";
+                const std::wstring_view vsync = settings.vsync < 0 ? unchanged :
+                    settings.vsync ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
+                Card(56, 214, 1168, 326, 24);
+                Icon(UiIcon::Display, 80, 240, Palette::Text);
+                Type(pt ? L"Gráficos do PS2" : L"PS2 graphics", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
+                Type(pt ? L"Configuração global do motor · aplicada no próximo boot" : L"Global engine settings · applied at next boot",
+                     TypeRole::Label, 80, 278, 1120, Palette::TextHint);
+                const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
+                    const float y = 314 + static_cast<float>(index) * 70;
+                    const bool active = index == view.page.ps2_graphics_row;
+                    Round(80, y, 1120, 58, 14, active ? Palette::RowActive : Palette::Surface);
+                    Type(label, TypeRole::BodyLarge, 100, y + 16, 720, Palette::Text);
+                    Type(value, TypeRole::BodyLarge, 840, y + 16, 336, Palette::Text, 1, TextAlign::Center);
+                    AddHit(80, y, 1120, 58, LibraryHit::ManagerRow, index);
+                };
+                row(0, pt ? L"Resolução interna" : L"Internal resolution", resolution);
+                row(1, L"VSync", vsync);
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 482);
+            } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
                 in_place(option, body, Tr(game.pinned ? T::Unpin : T::Pin));
@@ -3160,7 +3184,7 @@ private:
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
-        const auto options = GameOptions(view.page.foreign);
+        const auto options = GameOptions(view.page.foreign, view.page.ps2);
         const float sections = G::SectionsTop - offset;
         Round(56, sections, 1168, G::SectionsHeight, G::SectionsHeight / 2, Palette::Surface);
         Outline(56.5f, sections + 0.5f, 1167, G::SectionsHeight - 1,

@@ -327,7 +327,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
     }
     if (game_options.open && canvas->HitAt(x, y).hit == LibraryHit::GameOptionSelect) {
         const auto target = canvas->HitAt(x, y);
-        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions(game_options.foreign).size()) {
+        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions(game_options.foreign, game_options.ps2).size()) {
             requested_game_option = target.index;
             dirty = true;
         }
@@ -340,7 +340,9 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             game_options.focus = GameOptionsFocus::ManagerTabs;
             dirty = true;
         } else if (target.hit == LibraryHit::ManagerRow) {
-            if (game_options.page == GameOption::Mods && mod_session) {
+            if (game_options.ps2 && GameOptions(game_options.foreign, game_options.ps2)[game_options.selected] == GameOption::Ps2Graphics && target.index < 2) {
+                game_options.ps2_graphics_row = target.index; actions |= Play;
+            } else if (game_options.page == GameOption::Mods && mod_session) {
                 const auto count = mods_page.tab == Mods::ModsTab::Installed ?
                     mod_session->View().mods.size() : mod_session->View().files.size();
                 if (target.index < count) { mods_page.selected = target.index; actions |= Play; }

@@ -1,9 +1,17 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/storage/atomic_file.h"
 
 namespace Jadyx {
 using I18n::Tr;
+
+namespace {
+std::filesystem::path Ps2GraphicsPath() {
+    const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
+    return std::filesystem::path{folder.Path().c_str()} / L"jadyx-ps2.ini";
+}
+}
 
 void LibrarySession::Notify(TimePoint now, T text) {
     options_notice = Tr(text);
@@ -20,6 +28,13 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         } else {
         game_options = {true, selected};
         game_options.foreign = foreign;
+        game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
+        if (game_options.ps2) {
+            try {
+                if (const auto data = ReadWholeFile(Ps2GraphicsPath()))
+                    game_options.ps2_graphics = ParsePs2Graphics(*data);
+            } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
+        }
         requested_game_option = 0;
         options_notice.clear();
         actions = 0;
@@ -41,8 +56,8 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (actions & (PreviousTab | NextTab)) {
         if (can_switch && !manager_modal) {
             requested_game_option = actions & PreviousTab ?
-                (game_options.selected + GameOptions(game_options.foreign).size() - 1) % GameOptions(game_options.foreign).size() :
-                (game_options.selected + 1) % GameOptions(game_options.foreign).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2).size() - 1) % GameOptions(game_options.foreign, game_options.ps2).size() :
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2).size();
             dirty = true;
         }
         actions &= ~(PreviousTab | NextTab);
@@ -57,9 +72,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         else {
             if (actions) dirty = true;
             if (actions & (Left | PreviousTab)) requested_game_option =
-                (game_options.selected + GameOptions(game_options.foreign).size() - 1) % GameOptions(game_options.foreign).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2).size() - 1) % GameOptions(game_options.foreign, game_options.ps2).size();
             if (actions & (Right | NextTab)) requested_game_option =
-                (game_options.selected + 1) % GameOptions(game_options.foreign).size();
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2).size();
             if (actions & (Down | Play)) EnterGameOptionsPane(game_options, has_manager_tabs);
             actions &= ~(Left | Right | PreviousTab | NextTab | Up | Down | Play);
         }
@@ -110,7 +125,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     else if (game_options.page == GameOption::Mods && mod_session) HandleModsPane(now);
     else if (game_options.page == GameOption::Cheats && cheat_session && (actions || requested_manager_tab))
         HandleCheatsPane(now);
-    else if (actions && GameOptions(game_options.foreign)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
+    else if (actions && GameOptions(game_options.foreign, game_options.ps2)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
     else if (actions) HandlePlainOption(now);
     actions = 0;
 }
@@ -118,9 +133,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
 void LibrarySession::ActivateGameOption(TimePoint now) {
     game_options.activate = false;
     dirty = true; // The title may arrive with no input: nothing else redraws the pane.
-    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign)[game_options.selected]) ?
-        std::optional{GameOptions(game_options.foreign)[game_options.selected]} : std::nullopt;
-    if (GameOptions(game_options.foreign)[game_options.selected] == GameOption::Graphics) {
+    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign, game_options.ps2)[game_options.selected]) ?
+        std::optional{GameOptions(game_options.foreign, game_options.ps2)[game_options.selected]} : std::nullopt;
+    if (GameOptions(game_options.foreign, game_options.ps2)[game_options.selected] == GameOption::Graphics) {
         const auto& game = scan.entries[game_options.game];
         game_graphics_id = game.program_id;
         game_graphics = game.program_id ? LoadGameGraphics(game.program_id) : GameGraphics{};
@@ -421,7 +436,25 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & bit) HandleGameOptionsInput(game_options, input);
     };
 
-    const auto option = GameOptions(game_options.foreign)[game_options.selected];
+    const auto option = GameOptions(game_options.foreign, game_options.ps2)[game_options.selected];
+    if (option == GameOption::Ps2Graphics) {
+        if (actions & Quit) { game_options.open = false; dirty = true; return; }
+        if (actions & (Up | Down)) game_options.ps2_graphics_row = 1 - game_options.ps2_graphics_row;
+        if (actions & (Play | Left | Right)) {
+            auto next = game_options.ps2_graphics;
+            const bool previous = (actions & Left) != 0;
+            if (game_options.ps2_graphics_row == 0)
+                next.resolution = (next.resolution + (previous ? 3 : 1)) % 4;
+            else
+                next.vsync = (next.vsync + 1 + (previous ? 2 : 1)) % 3 - 1;
+            bool saved = false;
+            try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
+            if (saved) game_options.ps2_graphics = next;
+            Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
+        }
+        dirty = true;
+        return;
+    }
     if (option == GameOption::Favorite) {
         if (actions & Quit) game_options.open = false;
         else if (actions & Play) {
