@@ -3080,7 +3080,9 @@ private:
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
                 const auto n = static_cast<std::size_t>(*page);
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
-                Type(pt ? L"PS2 · configuração global · próximo boot" : L"PS2 · global settings · next boot",
+                const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
+                    (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
+                Type(scope,
                      TypeRole::Label, 80, 272, 1120, Palette::TextHint);
                 const auto count = Ps2RowCount(*page);
                 constexpr std::size_t visible = 5;
@@ -3093,11 +3095,14 @@ private:
                     Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
                     Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
                     auto value = Ps2SettingLabel(k, settings.values[k], pt);
+                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
+                        value = pt ? L"Seguir global" : L"Follow global";
                     if (row.type == Ps2Value::File) {
                         const auto& files = *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
                         if (!settings.files[k].empty()) {
                             try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
-                        } else value = files.empty() ? (pt ? L"Importar pelo Portal" : L"Import via Portal") : (pt ? L"Manter atual" : L"Keep current");
+                        } else value = files.empty() ? (pt ? L"Importar pelo Portal" : L"Import via Portal") :
+                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
                     Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);

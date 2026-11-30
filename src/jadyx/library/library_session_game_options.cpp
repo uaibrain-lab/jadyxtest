@@ -2,17 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
+#include "jadyx/library/ps2_profile_storage.h"
 
 namespace Jadyx {
 using I18n::Tr;
 
 namespace {
-std::filesystem::path Ps2GraphicsPath() {
-    const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
-    return std::filesystem::path{folder.Path().c_str()} / L"jadyx-ps2.ini";
-}
 std::vector<std::string> Ps2LocalFiles(bool bios) {
-    const auto dir = Ps2GraphicsPath().parent_path() / (bios ? L"bios" : L"memcards");
+    const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
     std::vector<std::string> result;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
@@ -46,8 +43,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         if (game_options.ps2) {
             try {
-                if (const auto data = ReadWholeFile(Ps2GraphicsPath()))
-                    game_options.ps2_graphics = ParsePs2Graphics(*data);
+                game_options.ps2_graphics = ReadPs2Settings(Ps2GlobalSettingsPath());
                 game_options.ps2_bios_files = Ps2LocalFiles(true);
                 game_options.ps2_card_files = Ps2LocalFiles(false);
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
@@ -456,6 +452,18 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
     const auto option = GameOptions(game_options.foreign, game_options.ps2)[game_options.selected];
     if (const auto page = Ps2OptionPage(option)) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
+        const auto settings_path = [&](bool per_game) { return per_game ?
+            Ps2GameSettingsPath(scan.entries[game_options.game].launch_path) : Ps2GlobalSettingsPath(); };
+        if (actions & (Refresh | Pin)) {
+            try {
+                const bool per_game = !game_options.ps2_per_game;
+                game_options.ps2_graphics = ReadPs2Settings(settings_path(per_game));
+                game_options.ps2_per_game = per_game;
+                game_options.ps2_graphics_row = 0;
+            } catch (...) { Notify(now, T::SystemSaveFailed); }
+            dirty = true;
+            return;
+        }
         const auto count = Ps2RowCount(*page);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
@@ -469,7 +477,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 CyclePs2File(next,index,*page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files,(actions & Left) != 0);
             else CyclePs2Setting(next,index,(actions & Left) != 0);
             bool saved = false;
-            try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
+            try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) game_options.ps2_graphics = next;
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }

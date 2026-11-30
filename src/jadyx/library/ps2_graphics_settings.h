@@ -12,7 +12,7 @@ namespace Jadyx {
 // Only native settings confirmed in the pinned XBSX2 source are exposed here.
 // -1 means leave the engine value untouched (Resolution uses legacy sentinel 0).
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
-enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File };
+enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -38,6 +38,30 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::Controls,"Controls","Deadzone",L"Player 1 stick deadzone",L"Zona morta do controle 1",Ps2Value::Percent,0,50,5},
     Ps2Row{Ps2Page::Controls,"Controls","VibrationLarge",L"Player 1 large motor",L"Vibração forte controle 1",Ps2Value::Percent,0,100,10},
     Ps2Row{Ps2Page::Controls,"Controls","VibrationSmall",L"Player 1 small motor",L"Vibração leve controle 1",Ps2Value::Percent,0,100,10},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Cross",L"Cross",L"Cruz",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Circle",L"Circle",L"Círculo",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Square",L"Square",L"Quadrado",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Triangle",L"Triangle",L"Triângulo",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_L1",L"L1",L"L1",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_R1",L"R1",L"R1",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_L2",L"L2",L"L2",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_R2",L"R2",L"R2",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_L3",L"L3",L"L3",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_R3",L"R3",L"R3",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Select",L"Select",L"Select",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Start",L"Start",L"Start",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Up",L"D-pad up",L"Direcional cima",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Down",L"D-pad down",L"Direcional baixo",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Left",L"D-pad left",L"Direcional esquerda",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_Right",L"D-pad right",L"Direcional direita",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_LUp",L"Left stick up",L"Analógico E cima",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_LDown",L"Left stick down",L"Analógico E baixo",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_LLeft",L"Left stick left",L"Analógico E esquerda",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_LRight",L"Left stick right",L"Analógico E direita",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_RUp",L"Right stick up",L"Analógico D cima",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_RDown",L"Right stick down",L"Analógico D baixo",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_RLeft",L"Right stick left",L"Analógico D esquerda",Ps2Value::Binding,0,23,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Bind_RRight",L"Right stick right",L"Analógico D direita",Ps2Value::Binding,0,23,1},
     Ps2Row{Ps2Page::System,"System","BiosFile",L"BIOS file (internal)",L"Arquivo BIOS (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"System","FastBoot",L"Fast boot",L"Inicialização rápida",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","FastForwardBoot",L"Fast-forward boot",L"Acelerar inicialização",Ps2Value::Toggle,0,1,1},
@@ -111,6 +135,13 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
     }
     return out;
 }
+inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2GraphicsSettings& game) {
+    for (std::size_t k=0; k<Ps2Rows.size(); ++k) {
+        if (game.values[k] >= Ps2Rows[k].min && game.values[k] <= Ps2Rows[k].max) base.values[k] = game.values[k];
+        if (!game.files[k].empty()) base.files[k] = game.files[k];
+    }
+    return base;
+}
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
@@ -138,6 +169,10 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
     case Ps2Value::File: return {};
+    case Ps2Value::Binding: {
+        constexpr std::array names{L"A",L"B",L"X",L"Y",L"LB",L"RB",L"LT",L"RT",L"LS",L"RS",L"View",L"Menu",L"D-pad ↑",L"D-pad ↓",L"D-pad ←",L"D-pad →",L"LS ↑",L"LS ↓",L"LS ←",L"LS →",L"RS ↑",L"RS ↓",L"RS ←",L"RS →"};
+        return names[static_cast<std::size_t>(value)];
+    }
     case Ps2Value::Aspect: {
         constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch"};
         return value == 3 && pt ? L"Esticar" : labels[static_cast<std::size_t>(value)];

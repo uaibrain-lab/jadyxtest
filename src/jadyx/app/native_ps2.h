@@ -16,6 +16,7 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
 #include "jadyx/library/game_library.h"
+#include "jadyx/library/ps2_profile_storage.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -91,6 +92,16 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     }
     bool attached = false;
     int result = 2;
+    // Publish a complete effective snapshot before attach initializes the core.
+    // Failed publication must not boot using a stale profile.
+    struct SessionSettingsCleanup {
+        std::filesystem::path file;
+        ~SessionSettingsCleanup() { if (!file.empty()) { std::error_code ignored; std::filesystem::remove(file, ignored); } }
+    } session_settings;
+    try {
+        session_settings.file = Ps2SessionSettingsPath();
+        if (!PreparePs2SessionSettings(path)) { WriteDiag("PS2: failed to publish session settings"); return 2; }
+    } catch (...) { WriteDiag("PS2: session settings exception"); return 2; }
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
         if (window_closed) return 0;
