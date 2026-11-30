@@ -5,12 +5,14 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <algorithm>
+#include <vector>
 
 namespace Jadyx {
 // Only native settings confirmed in the pinned XBSX2 source are exposed here.
 // -1 means leave the engine value untouched (Resolution uses legacy sentinel 0).
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
-enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds };
+enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -33,11 +35,17 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::Audio,"Audio","MinimalLatency",L"Minimal output latency",L"Latência mínima",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Controls,"Controls","EnhancedSDL",L"Enhanced SDL controller mode",L"Modo SDL aprimorado",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Controls,"Controls","SDLPlayerLED",L"DualSense player LED",L"LED de jogador DualSense",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Controls,"Controls","Deadzone",L"Player 1 stick deadzone",L"Zona morta do controle 1",Ps2Value::Percent,0,50,5},
+    Ps2Row{Ps2Page::Controls,"Controls","VibrationLarge",L"Player 1 large motor",L"Vibração forte controle 1",Ps2Value::Percent,0,100,10},
+    Ps2Row{Ps2Page::Controls,"Controls","VibrationSmall",L"Player 1 small motor",L"Vibração leve controle 1",Ps2Value::Percent,0,100,10},
+    Ps2Row{Ps2Page::System,"System","BiosFile",L"BIOS file (internal)",L"Arquivo BIOS (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"System","FastBoot",L"Fast boot",L"Inicialização rápida",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","FastForwardBoot",L"Fast-forward boot",L"Acelerar inicialização",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","GameFixes",L"Automatic game fixes",L"Correções automáticas",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","Cheats",L"Enable cheats",L"Ativar cheats",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","Patches",L"Enable patches",L"Ativar patches",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","Card1File",L"Slot 1 file (internal)",L"Arquivo do slot 1 (interno)",Ps2Value::File,0,0,1},
+    Ps2Row{Ps2Page::Saves,"Saves","Card2File",L"Slot 2 file (internal)",L"Arquivo do slot 2 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot2",L"Memory card slot 2",L"Memory card 2",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
@@ -50,8 +58,14 @@ inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row) {
         if (Ps2Rows[n].page == page && row-- == 0) return n;
     return Ps2Rows.size();
 }
+inline bool SafePs2Filename(std::string_view name) {
+    return !name.empty() && name.size() <= 200 && name != "." && name.find("..") == std::string_view::npos &&
+        name.find_first_of("/\\:<>\"|?*\r\n") == std::string_view::npos &&
+        std::none_of(name.begin(),name.end(),[](unsigned char ch){return ch < 32;});
+}
 struct Ps2GraphicsSettings {
     std::array<int, Ps2Rows.size()> values{};
+    std::array<std::string, Ps2Rows.size()> files{};
     Ps2GraphicsSettings() { values.fill(-1); }
 };
 inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
@@ -66,12 +80,15 @@ inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
         const auto eq = line.find('=');
         if (eq == std::string_view::npos) continue;
         const auto key = line.substr(0, eq), val = line.substr(eq + 1);
+        for (std::size_t k = 0; k < Ps2Rows.size(); ++k)
+            if (Ps2Rows[k].type == Ps2Value::File && section == Ps2Rows[k].section && key == Ps2Rows[k].key && SafePs2Filename(val))
+                result.files[k] = val;
         int n = 0;
         const auto parsed = std::from_chars(val.data(), val.data() + val.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
             const auto& row = Ps2Rows[k];
-            if (section != row.section || key != row.key) continue;
+            if (section != row.section || key != row.key || row.type == Ps2Value::File) continue;
             if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
             else if (n >= row.min && n <= row.max) result.values[k] = n;
         }
@@ -87,17 +104,30 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
             section = row.section; out += '['; out += section; out += "]\n";
         }
         out += row.key; out += '=';
-        out += std::to_string(s.values[k]); out += '\n';
+        if (row.type == Ps2Value::File) {
+            if (SafePs2Filename(s.files[k])) out += s.files[k];
+        } else out += std::to_string(s.values[k]);
+        out += '\n';
     }
     return out;
 }
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
+    if (row.type == Ps2Value::File) return;
     auto& value = settings.values[index];
     if (value < row.min || value > row.max) value = previous ? row.max : row.min;
     else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
     else value = value == row.max ? -1 : (value + row.step > row.max ? row.max : value+row.step);
+}
+inline void CyclePs2File(Ps2GraphicsSettings& settings, std::size_t index, const std::vector<std::string>& candidates, bool previous) {
+    if (index >= Ps2Rows.size() || Ps2Rows[index].type != Ps2Value::File) return;
+    auto& file = settings.files[index];
+    const auto found = std::find(candidates.begin(), candidates.end(), file);
+    const std::size_t count = candidates.size()+1;
+    const std::size_t current = found == candidates.end() ? 0 : static_cast<std::size_t>(found-candidates.begin())+1;
+    const std::size_t next = (current + (previous ? count-1 : 1)) % count;
+    file = next == 0 ? std::string{} : candidates[next-1];
 }
 inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     const auto& row = Ps2Rows[index];
@@ -107,6 +137,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
+    case Ps2Value::File: return {};
     case Ps2Value::Aspect: {
         constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch"};
         return value == 3 && pt ? L"Esticar" : labels[static_cast<std::size_t>(value)];

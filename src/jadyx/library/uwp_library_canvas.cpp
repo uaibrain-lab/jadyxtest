@@ -3083,14 +3083,23 @@ private:
                 Type(pt ? L"PS2 · configuração global · próximo boot" : L"PS2 · global settings · next boot",
                      TypeRole::Label, 80, 272, 1120, Palette::TextHint);
                 const auto count = Ps2RowCount(*page);
-                for (std::size_t index = 0; index < count; ++index) {
+                constexpr std::size_t visible = 5;
+                const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
+                for (std::size_t index = first; index < count && index < first+visible; ++index) {
                     const auto k = Ps2RowIndex(*page, index);
                     const auto& row = Ps2Rows[k];
-                    const float y = 300 + static_cast<float>(index) * 56;
+                    const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
                     Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
                     Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
-                    Type(Ps2SettingLabel(k, settings.values[k], pt), TypeRole::BodyLarge, 840, y + 10, 336,
+                    auto value = Ps2SettingLabel(k, settings.values[k], pt);
+                    if (row.type == Ps2Value::File) {
+                        const auto& files = *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
+                        if (!settings.files[k].empty()) {
+                            try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
+                        } else value = files.empty() ? (pt ? L"Importar pelo Portal" : L"Import via Portal") : (pt ? L"Manter atual" : L"Keep current");
+                    }
+                    Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);
                     AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
                 }

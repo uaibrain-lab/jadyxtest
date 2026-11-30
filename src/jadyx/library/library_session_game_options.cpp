@@ -11,6 +11,21 @@ std::filesystem::path Ps2GraphicsPath() {
     const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
     return std::filesystem::path{folder.Path().c_str()} / L"jadyx-ps2.ini";
 }
+std::vector<std::string> Ps2LocalFiles(bool bios) {
+    const auto dir = Ps2GraphicsPath().parent_path() / (bios ? L"bios" : L"memcards");
+    std::vector<std::string> result;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec) || ec) continue;
+        const auto encoded = it->path().filename().u8string();
+        const std::string filename(encoded.begin(),encoded.end());
+        auto ext = it->path().extension().wstring();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
+        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : ext==L".ps2")) result.push_back(filename);
+    }
+    std::sort(result.begin(),result.end());
+    return result;
+}
 }
 
 void LibrarySession::Notify(TimePoint now, T text) {
@@ -33,6 +48,8 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             try {
                 if (const auto data = ReadWholeFile(Ps2GraphicsPath()))
                     game_options.ps2_graphics = ParsePs2Graphics(*data);
+                game_options.ps2_bios_files = Ps2LocalFiles(true);
+                game_options.ps2_card_files = Ps2LocalFiles(false);
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
         requested_game_option = 0;
@@ -447,7 +464,10 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
             auto next = game_options.ps2_graphics;
-            CyclePs2Setting(next, Ps2RowIndex(*page, row), (actions & Left) != 0);
+            const auto index = Ps2RowIndex(*page, row);
+            if (Ps2Rows[index].type == Ps2Value::File)
+                CyclePs2File(next,index,*page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files,(actions & Left) != 0);
+            else CyclePs2Setting(next,index,(actions & Left) != 0);
             bool saved = false;
             try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) game_options.ps2_graphics = next;
