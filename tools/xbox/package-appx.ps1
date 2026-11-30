@@ -80,8 +80,13 @@ param(
     # keeps its own LocalState (keys, firmware, saves, shaders); the games folder is shared.
     [switch] $Canary,
     # Signing certificate as a PFX file (CI), its password in $env:JADYX_PFX_PASSWORD. Without it
-    # the CurrentUser\My certificate for $PublisherCN is used, or minted.
-    [string] $PfxPath
+    # the existing CurrentUser\My certificate for $PublisherCN is required.
+    [string] $PfxPath,
+    # Native PS2 test packages only: pack but do not sign (CI without the distribution certificate).
+    # The identity stays exactly the manifest's; no certificate is minted. The result cannot be
+    # installed until it is signed with the original Jadyx certificate:
+    #   signtool sign /fd SHA256 /f <jadyx.pfx> /p <password> /tr <timestamp-url> /td SHA256 jadyx.appx
+    [switch] $Unsigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -93,6 +98,9 @@ if (!$BuildPs2 -and ([bool]$Ps2RuntimeDir -ne [bool]$Ps2ForkSourceDir)) {
 }
 if (($BuildPs2 -or $Ps2RuntimeDir) -and ($Release -or $Canary -or !$Library)) {
     throw 'Native PS2 staging is limited to local library packages with the existing identity'
+}
+if ($Unsigned -and ($Release -or $Canary -or $PfxPath -or !($BuildPs2 -or $Ps2RuntimeDir))) {
+    throw '-Unsigned is limited to native PS2 test packages and cannot be combined with -Release, -Canary or -PfxPath'
 }
 if ($BuildXenia -and (!$XeniaForkSourceDir -or $XeniaRuntimeDir)) {
     throw 'BuildXenia requires XeniaForkSourceDir and cannot be combined with XeniaRuntimeDir'
@@ -392,8 +400,14 @@ if (Test-Path "$userdata\games") { $packArgs += "/nc" }
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed ($LASTEXITCODE)." }
 
 # --- 4. sign -----------------------------------------------------------------------------
-$signtool = Find-SdkTool "SignTool.exe"
 $cer = Join-Path $repo "$OutDir\jadyx.cer"
+
+if ($Unsigned) {
+    # Packaging is validated, the signature is left to whoever holds the distribution certificate.
+    Write-Warning "UNSIGNED package: it cannot be installed until signed with the original Jadyx certificate ($PublisherCN)."
+    Write-Host "signing  : skipped (-Unsigned)"
+} else {
+$signtool = Find-SdkTool "SignTool.exe"
 
 # Timestamp servers fail now and then ("could not be reached"): try several RFC 3161 ones before
 # giving up. SignTool's stderr must not end the script while there are servers left to try.
@@ -437,6 +451,7 @@ if ($PfxPath) {
     # The console must trust the signer: upload this .cer alongside the appx in the Device Portal.
     Export-Certificate -Cert $cert -FilePath $cer -Type CERT | Out-Null
 }
+}
 
 # --- 5. the VCLibs framework package ------------------------------------------------------
 # The exe hard-imports the Store CRT, which lives in the Microsoft.VCLibs.140.00 framework
@@ -460,6 +475,10 @@ if ($vclibs) {
 
 Write-Host ""
 Write-Host "package  : $appx"
-Write-Host "cert     : $cer"
+if (-not $Unsigned) { Write-Host "cert     : $cer" }
 if ($vclibs) { Write-Host "framework: $vcOut  (upload as a dependency package)" }
-Write-Host "Next: Device Portal https://<xbox-ip>:11443 -> Add -> upload all of the above -> set the app to Game mode."
+if ($Unsigned) {
+    Write-Host "Next: sign with the original Jadyx certificate before Device Portal installation."
+} else {
+    Write-Host "Next: Device Portal https://<xbox-ip>:11443 -> Add -> upload all of the above -> set the app to Game mode."
+}
