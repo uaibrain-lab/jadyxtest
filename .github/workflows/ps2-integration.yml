@@ -10,6 +10,10 @@ on:
       - 'tools/xbox/stage-embedded-ps2.py'
       - 'src/jadyx/app/native_ps2.h'
       - 'src/jadyx/app/ps2_embedded_core_v2.h'
+      - 'src/jadyx/**'
+      - 'CMakeLists.txt'
+      - 'src/**/CMakeLists.txt'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 permissions:
   contents: read
