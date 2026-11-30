@@ -116,6 +116,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             auto shutdown_deadline = Clock::time_point::max();
             bool saw_active = false;
             bool exit_requested = false;
+            bool user_exit_requested = false;
             int last_state = -1;
             // Require a release from the same connected pad, while focused.
             std::vector<Gamepad> released_pads;
@@ -130,9 +131,15 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                               std::to_string(current));
                     last_state = current;
                 }
-                if (current == 3 || current == 0) break;
+                if (current == 3 || current == 0) {
+                    // A deliberate exit during startup is not a load failure.
+                    // Keep genuine startup timeouts and unsolicited failures visible.
+                    if (exit_requested && user_exit_requested)
+                        result = RETURN_TO_LIBRARY;
+                    break;
+                }
                 if (current == 4) {
-                    result = window_closed ? 0 : (saw_active ? RETURN_TO_LIBRARY : 2);
+                    result = window_closed ? 0 : ((saw_active || user_exit_requested) ? RETURN_TO_LIBRARY : 2);
                     break;
                 }
                 if (current == 2 && !saw_active) {
@@ -167,6 +174,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     if (startup_expired) WriteDiag("PS2: VM startup deadline exceeded; requesting stop");
                     else WriteDiag(window_closed ? "PS2: window closed; requesting stop"
                                                  : "PS2: exit chord; requesting stop");
+                    user_exit_requested = exit_chord && !startup_expired && !window_closed;
                     exit_requested = true;
                     shutdown_deadline = now + shutdown_limit;
                     api->request_exit();
