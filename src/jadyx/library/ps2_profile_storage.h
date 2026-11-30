@@ -28,8 +28,12 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
     return {};
 }
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
-inline bool PreparePs2SessionSettings(std::string_view path) {
-    return WriteFileAtomically(Ps2SessionSettingsPath(), SerializePs2Graphics(
-        MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)))));
+inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
+    const auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
+    resume = false;
+    for (std::size_t k=0; k<Ps2Rows.size(); ++k)
+        if (Ps2Rows[k].page == Ps2Page::Saves && std::string_view(Ps2Rows[k].key) == "ResumeOnBoot")
+            resume = effective.values[k] == 1;
+    return WriteFileAtomically(Ps2SessionSettingsPath(), SerializePs2Graphics(effective));
 }
 } // namespace Jadyx

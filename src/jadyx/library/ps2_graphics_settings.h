@@ -73,6 +73,7 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot2",L"Memory card slot 2",L"Memory card 2",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","ResumeOnBoot",L"Resume last session",L"Retomar última sessão",Ps2Value::Toggle,0,1,1},
 };
 inline std::size_t Ps2RowCount(Ps2Page page) {
     std::size_t n = 0; for (const auto& row : Ps2Rows) if (row.page == page) ++n; return n;

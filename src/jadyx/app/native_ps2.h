@@ -98,9 +98,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         std::filesystem::path file;
         ~SessionSettingsCleanup() { if (!file.empty()) { std::error_code ignored; std::filesystem::remove(file, ignored); } }
     } session_settings;
+    bool resume = false;
     try {
         session_settings.file = Ps2SessionSettingsPath();
-        if (!PreparePs2SessionSettings(path)) { WriteDiag("PS2: failed to publish session settings"); return 2; }
+        if (!PreparePs2SessionSettings(path, resume)) { WriteDiag("PS2: failed to publish session settings"); return 2; }
     } catch (...) { WriteDiag("PS2: session settings exception"); return 2; }
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
@@ -112,7 +113,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             if (!api->is_ready()) {
                 WriteDiag("PS2: engine thread not ready after attach");
             } else {
-                boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), 0));
+                boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
                 if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
                     WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
             }
