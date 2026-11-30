@@ -1,39 +1,117 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <array>
 #include <charconv>
+#include <span>
 #include <string>
 #include <string_view>
 
 namespace Jadyx {
-// A separate, opt-in file read by XBSX2 before its startup settings load.
-// Sentinel values leave the original engine setting unchanged.
+// Only native settings confirmed in the pinned XBSX2 source are exposed here.
+// -1 means leave the engine value untouched (Resolution uses legacy sentinel 0).
+enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
+enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds };
+struct Ps2Row {
+    Ps2Page page;
+    const char* section;
+    const char* key;
+    const wchar_t* en;
+    const wchar_t* pt;
+    Ps2Value type;
+    int min, max, step;
+};
+inline constexpr std::array Ps2Rows{
+    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","NoInterlace",L"No-interlace patches",L"Patches sem entrelaçamento",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Volume",L"Normal volume",L"Volume normal",Ps2Value::Percent,0,200,10},
+    Ps2Row{Ps2Page::Audio,"Audio","FastVolume",L"Fast-forward volume",L"Volume em avanço rápido",Ps2Value::Percent,0,200,10},
+    Ps2Row{Ps2Page::Audio,"Audio","Mute",L"Mute all sound",L"Silenciar áudio",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Buffer",L"Audio buffer",L"Buffer de áudio",Ps2Value::Milliseconds,10,500,10},
+    Ps2Row{Ps2Page::Audio,"Audio","MinimalLatency",L"Minimal output latency",L"Latência mínima",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Controls,"Controls","EnhancedSDL",L"Enhanced SDL controller mode",L"Modo SDL aprimorado",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Controls,"Controls","SDLPlayerLED",L"DualSense player LED",L"LED de jogador DualSense",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","FastBoot",L"Fast boot",L"Inicialização rápida",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","FastForwardBoot",L"Fast-forward boot",L"Acelerar inicialização",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","GameFixes",L"Automatic game fixes",L"Correções automáticas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","Cheats",L"Enable cheats",L"Ativar cheats",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","Patches",L"Enable patches",L"Ativar patches",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","Slot2",L"Memory card slot 2",L"Memory card 2",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
+};
+inline std::size_t Ps2RowCount(Ps2Page page) {
+    std::size_t n = 0; for (const auto& row : Ps2Rows) if (row.page == page) ++n; return n;
+}
+inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row) {
+    for (std::size_t n = 0; n < Ps2Rows.size(); ++n)
+        if (Ps2Rows[n].page == page && row-- == 0) return n;
+    return Ps2Rows.size();
+}
 struct Ps2GraphicsSettings {
-    int resolution = 0; // unchanged, 1x, 2x, 3x
-    int vsync = -1;     // unchanged, off, on
+    std::array<int, Ps2Rows.size()> values{};
+    Ps2GraphicsSettings() { values.fill(-1); }
 };
 inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
     Ps2GraphicsSettings result;
-    bool graphics = false;
+    std::string_view section;
     while (!text.empty()) {
         const auto end = text.find('\n');
         auto line = text.substr(0, end);
         text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
         if (line.ends_with('\r')) line.remove_suffix(1);
-        if (line.starts_with('[')) { graphics = line == "[Graphics]"; continue; }
-        if (!graphics) continue;
+        if (line.starts_with('[') && line.ends_with(']')) { section = line.substr(1, line.size()-2); continue; }
         const auto eq = line.find('=');
         if (eq == std::string_view::npos) continue;
         const auto key = line.substr(0, eq), val = line.substr(eq + 1);
         int n = 0;
         const auto parsed = std::from_chars(val.data(), val.data() + val.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
-        if (key == "Resolution" && n >= 0 && n <= 3) result.resolution = n;
-        if (key == "Vsync" && n >= -1 && n <= 1) result.vsync = n;
+        for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
+            const auto& row = Ps2Rows[k];
+            if (section != row.section || key != row.key) continue;
+            if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
+            else if (n >= row.min && n <= row.max) result.values[k] = n;
+        }
     }
     return result;
 }
 inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
-    return "[Graphics]\nResolution=" + std::to_string(s.resolution) +
-           "\nVsync=" + std::to_string(s.vsync) + "\n";
+    std::string out;
+    std::string_view section;
+    for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
+        const auto& row = Ps2Rows[k];
+        if (section != row.section) {
+            section = row.section; out += '['; out += section; out += "]\n";
+        }
+        out += row.key; out += '=';
+        out += std::to_string(s.values[k]); out += '\n';
+    }
+    return out;
+}
+inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
+    if (index >= Ps2Rows.size()) return;
+    const auto& row = Ps2Rows[index];
+    auto& value = settings.values[index];
+    if (value < row.min || value > row.max) value = previous ? row.max : row.min;
+    else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
+    else value = value == row.max ? -1 : (value + row.step > row.max ? row.max : value+row.step);
+}
+inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
+    const auto& row = Ps2Rows[index];
+    if (value < row.min || value > row.max) return pt ? L"Manter atual" : L"Keep current";
+    switch (row.type) {
+    case Ps2Value::Toggle: return value ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
+    case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
+    case Ps2Value::Percent: return std::to_wstring(value) + L"%";
+    case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
+    case Ps2Value::Aspect: {
+        constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch"};
+        return value == 3 && pt ? L"Esticar" : labels[static_cast<std::size_t>(value)];
+    }
+    }
+    return {};
 }
 } // namespace Jadyx

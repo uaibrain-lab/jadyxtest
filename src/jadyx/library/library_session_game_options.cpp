@@ -437,16 +437,17 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
     };
 
     const auto option = GameOptions(game_options.foreign, game_options.ps2)[game_options.selected];
-    if (option == GameOption::Ps2Graphics) {
+    if (const auto page = Ps2OptionPage(option)) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
-        if (actions & (Up | Down)) game_options.ps2_graphics_row = 1 - game_options.ps2_graphics_row;
+        const auto count = Ps2RowCount(*page);
+        if (count == 0) return;
+        auto& row = game_options.ps2_graphics_row;
+        if (row >= count) row = 0;
+        if (actions & Up) row = (row + count - 1) % count;
+        else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
             auto next = game_options.ps2_graphics;
-            const bool previous = (actions & Left) != 0;
-            if (game_options.ps2_graphics_row == 0)
-                next.resolution = (next.resolution + (previous ? 3 : 1)) % 4;
-            else
-                next.vsync = (next.vsync + 1 + (previous ? 2 : 1)) % 3 - 1;
+            CyclePs2Setting(next, Ps2RowIndex(*page, row), (actions & Left) != 0);
             bool saved = false;
             try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) game_options.ps2_graphics = next;

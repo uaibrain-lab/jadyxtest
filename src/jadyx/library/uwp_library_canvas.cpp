@@ -3071,30 +3071,30 @@ private:
                 if (!action.empty()) Prompt(PromptKey(Navigation::Play).letters, Palette::Text, action, 80, 404);
             };
             const auto option = GameOptions(view.page.foreign, view.page.ps2)[view.page.selected];
-            if (option == GameOption::Ps2Graphics) {
+            if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
-                const std::wstring_view unchanged = pt ? L"Manter motor" : L"Engine setting";
-                const std::wstring resolution = settings.resolution == 0 ? std::wstring{unchanged} :
-                    std::to_wstring(settings.resolution) + L"x";
-                const std::wstring_view vsync = settings.vsync < 0 ? unchanged :
-                    settings.vsync ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
-                Card(56, 214, 1168, 326, 24);
-                Icon(UiIcon::Display, 80, 240, Palette::Text);
-                Type(pt ? L"Gráficos do PS2" : L"PS2 graphics", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(pt ? L"Configuração global do motor · aplicada no próximo boot" : L"Global engine settings · applied at next boot",
-                     TypeRole::Label, 80, 278, 1120, Palette::TextHint);
-                const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
-                    const float y = 314 + static_cast<float>(index) * 70;
+                Card(56, 214, 1168, 392, 24);
+                Icon(GameOptionIcon(option), 80, 234, Palette::Text);
+                constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
+                constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
+                const auto n = static_cast<std::size_t>(*page);
+                Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
+                Type(pt ? L"PS2 · configuração global · próximo boot" : L"PS2 · global settings · next boot",
+                     TypeRole::Label, 80, 272, 1120, Palette::TextHint);
+                const auto count = Ps2RowCount(*page);
+                for (std::size_t index = 0; index < count; ++index) {
+                    const auto k = Ps2RowIndex(*page, index);
+                    const auto& row = Ps2Rows[k];
+                    const float y = 300 + static_cast<float>(index) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
-                    Round(80, y, 1120, 58, 14, active ? Palette::RowActive : Palette::Surface);
-                    Type(label, TypeRole::BodyLarge, 100, y + 16, 720, Palette::Text);
-                    Type(value, TypeRole::BodyLarge, 840, y + 16, 336, Palette::Text, 1, TextAlign::Center);
-                    AddHit(80, y, 1120, 58, LibraryHit::ManagerRow, index);
-                };
-                row(0, pt ? L"Resolução interna" : L"Internal resolution", resolution);
-                row(1, L"VSync", vsync);
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 482);
+                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
+                    Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                    Type(Ps2SettingLabel(k, settings.values[k], pt), TypeRole::BodyLarge, 840, y + 10, 336,
+                         Palette::Text, 1, TextAlign::Center);
+                    AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
+                }
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
@@ -3198,7 +3198,13 @@ private:
             const bool active = i == view.page.selected;
             if (active) Round(left, sections + 4, tab_width - 4, 36, 18,
                 (view.page.focus == GameOptionsFocus::Sections) ? Palette::Accent : Palette::RowActive);
-            Type(Tr(GameOptionTitle(options[i])), TypeRole::LabelLarge, left + 6, sections + 12,
+            auto tab_label = Tr(GameOptionTitle(options[i]));
+            if (const auto page = Ps2OptionPage(options[i])) {
+                constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
+                constexpr std::array pt{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
+                tab_label = I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt[static_cast<std::size_t>(*page)] : en[static_cast<std::size_t>(*page)];
+            }
+            Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
                 tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
                 active ? Palette::Text : Palette::TextHint, 1, TextAlign::Center);
             AddHit(left, sections + 4, tab_width - 4, 36, LibraryHit::GameOptionSelect, i);
