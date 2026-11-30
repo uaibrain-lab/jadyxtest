@@ -394,6 +394,14 @@ std::optional<int> GameSession::LoadGuest() {
         WritePulseLog(Online::InRoom() ? "in a multiplayer room: no resume and no save this boot"
                                        : "on Nextendo: no resume and no save this boot");
     }
+    // Clear process-wide renderer hooks on every exit, including failed Pulse resume.
+    struct BootHooks {
+        void Clear() {
+            D3D12::SetWindowHandoff(nullptr);
+            D3D12::SetBootScreen(nullptr);
+        }
+        ~BootHooks() { Clear(); }
+    } boot_hooks;
     if (boot_screen) {
         D3D12::SetWindowHandoff(ReleaseLaunchSplash);
         D3D12::SetBootScreen(DrawLaunchSplash);
@@ -445,8 +453,7 @@ std::optional<int> GameSession::LoadGuest() {
                                 system.IsShuttingDown();
     }
     // Unused when Load failed before the renderer came up.
-    D3D12::SetWindowHandoff(nullptr);
-    D3D12::SetBootScreen(nullptr);
+    boot_hooks.Clear();
     WriteDiag("step: system.Load() returned status " +
               std::to_string(static_cast<int>(load_result)) + " | " + MemoryReport());
     WriteDiag("memory map: " + LargestAllocations());
