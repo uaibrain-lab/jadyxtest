@@ -530,6 +530,11 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         // boot did neither. Activate the (blank, Null-renderer) window, run the blocking boot on a
         // worker thread, and keep the UI thread pumping so the OS sees an activated, responsive app.
         CoreWindow window = CoreWindow::GetForCurrentThread();
+        // The host owns closure across every presenter handoff, not just while
+        // an individual library or engine has its own event subscriptions.
+        bool host_closed = false;
+        auto host_close = window.Closed(winrt::auto_revoke,
+            [&host_closed](auto&&, auto&&) { host_closed = true; });
         window.Activate();
         // On Xbox the gamepad's B also raises "back"; left unhandled at the root it can send the
         // app to the background. B is a game button here (uwp_input.h).
@@ -541,11 +546,11 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             if (library_active) return;
             HandleGameKey(key, pressed, developer_hotkeys);
         };
-        auto focus = window.Activated(winrt::auto_revoke, [](auto&&, WindowActivatedEventArgs const& args) {
+        auto focus = window.Activated(winrt::auto_revoke, [&library_active](auto&&, WindowActivatedEventArgs const& args) {
             if (args.WindowActivationState() != CoreWindowActivationState::Deactivated) return;
             Jadyx::ResetKeyboardKeys();
-            // On the console the Xbox button's guide takes the focus: the game pauses in its menu.
-            Jadyx::RequestGameMenuOpen();
+            // Only Eden owns this menu request; native engines manage focus themselves.
+            if (!library_active) Jadyx::RequestGameMenuOpen();
         });
         window.KeyDown([on_key](auto&&, KeyEventArgs const& args) {
             if (!args.KeyStatus().WasKeyDown) on_key(args.VirtualKey(), true);
@@ -555,8 +560,8 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             on_key(args.VirtualKey(), false);
             args.Handled(true);
         });
-        window.CharacterReceived([](auto&&, CharacterReceivedEventArgs const& args) {
-            if (!Jadyx::TextEntryActive()) return;
+        window.CharacterReceived([&library_active](auto&&, CharacterReceivedEventArgs const& args) {
+            if (library_active || !Jadyx::TextEntryActive()) return;
             const auto c = static_cast<wchar_t>(args.KeyCode());
             if (c >= 0x20 && c != 0x7F) Jadyx::PushTextEntryKey({.character = c});
             args.Handled(true);
@@ -589,19 +594,24 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         // comes back here: restarting the app is slow and awkward on the console.
         std::string library_error;
         std::string focus_path;
-        for (u32 session = 1;; ++session) {
+        for (u32 session = 1; !host_closed; ++session) {
             LaunchChoice choice;
             if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
+            if (host_closed) {
+                Jadyx::ReleaseLaunchSplash();
+                return;
+            }
             if (choice.library_game && *choice.library_game != MiiEditorLaunch)
                 focus_path = *choice.library_game;
 
             if (choice.library_game && NativeXeniaCandidate(*choice.library_game)) {
+                library_active = true;
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-                library_active = true;
+                if (host_closed) return;
                 const int status = RunNativeXenia(window, choice.game_surface, *choice.library_game);
                 library_active = false;
-                if (status == NativeXeniaReleaseFailed) return;
+                if (host_closed || status == NativeXeniaReleaseFailed) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
@@ -616,12 +626,13 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             if (choice.library_game && NativePs2Candidate(*choice.library_game)) {
                 // The library has stopped its workers and released its D3D12 canvas.
                 // Unlike Eden, the PCSX2 attach and polling must be on this UI thread.
+                library_active = true; // Do not send foreign input into Eden.
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-                library_active = true; // Do not send foreign input into Eden.
+                if (host_closed) return;
                 const int status = RunNativePs2(window, choice.game_surface, *choice.library_game);
                 library_active = false;
-                if (status == NativePs2ReleaseFailed) return;
+                if (host_closed || status == NativePs2ReleaseFailed) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
@@ -643,8 +654,10 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             worker.join();
             // Still up when the boot ended before its renderer took the window; the library needs it.
             Jadyx::ReleaseLaunchSplash();
+            if (host_closed) return;
             // DXGI unbinds the splash's swapchain from the window through this thread's events.
             window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            if (host_closed) return;
             if (choice.show_library) {
                 if (auto notice = LibraryNotice(boot_status.load())) {
                     library_error = std::move(*notice);

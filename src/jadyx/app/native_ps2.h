@@ -105,6 +105,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         attached = api->attach_xaml_surface(surface.core_window, surface.width, surface.height) != 0;
         if (!attached && !window_closed) WriteDiag("PS2: attach_xaml_surface failed");
+        // The synchronous attach can outlast a queued Closed event. Give it a
+        // chance to arrive before scheduling a new VM, but still release below.
+        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         int boot_result = -1;
         if (!window_closed && attached) {
             if (!api->is_ready()) {
@@ -163,17 +166,23 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     released_pads.clear();
                     input_focus_lost = false;
                 }
-                if (focused) {
-                    const auto pads = Gamepad::Gamepads();
-                    std::erase_if(released_pads, [&](const auto& known) {
-                        for (const auto& pad : pads) if (pad == known) return false;
-                        return true;
-                    });
-                    for (const auto& pad : pads) {
-                        const bool pressed = (pad.GetCurrentReading().Buttons & chord) == chord;
-                        const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
-                        if (!pressed && !armed) released_pads.push_back(pad);
-                        if (pressed && armed) exit_chord = true;
+                if (focused && !window_closed) {
+                    try {
+                        std::vector<Gamepad> next_released;
+                        for (const auto& pad : Gamepad::Gamepads()) {
+                            const auto buttons = pad.GetCurrentReading().Buttons;
+                            const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
+                            if ((buttons & chord) == chord) {
+                                if (armed) exit_chord = true;
+                            } else if ((buttons & chord) == GamepadButtons::None || armed) {
+                                next_released.push_back(pad);
+                            }
+                        }
+                        released_pads.swap(next_released);
+                    } catch (...) {
+                        // A disappearing or unreadable controller is not a quit request.
+                        released_pads.clear();
+                        exit_chord = false;
                     }
                 }
                 const auto now = Clock::now();
