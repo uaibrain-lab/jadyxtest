@@ -17,6 +17,7 @@
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/input/native_exit_chord.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
@@ -154,7 +155,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         if (boot_result == 1) {
             bool saw_running = false;
-            std::vector<Gamepad> released_pads;
+            NativeExitChord<Gamepad> exit_latch;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
@@ -192,30 +193,20 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // A disconnected controller must not terminate the guest.
                 // Require a fresh, focused release before accepting the exit chord.
                 if (input_focus_lost) {
-                    released_pads.clear();
+                    exit_latch.Reset();
                     input_focus_lost = false;
                 }
                 if (!focused) {
-                    released_pads.clear();
+                    exit_latch.Reset();
                 } else {
                     try {
-                        std::vector<Gamepad> next_released;
-                        bool exit_requested = false;
-                        for (const auto& pad : Gamepad::Gamepads()) {
-                            const auto buttons = pad.GetCurrentReading().Buttons;
-                            const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
-                            if ((buttons & chord) == chord) {
-                                if (armed) exit_requested = true;
-                            } else if ((buttons & chord) == GamepadButtons::None || armed) {
-                                next_released.push_back(pad);
-                            }
-                        }
-                        // Only the same continuously observed controller can arm
-                        // and trigger exit. Disconnects and focus loss disarm it.
-                        released_pads.swap(next_released);
-                        if (exit_requested) { result = RETURN_TO_LIBRARY; break; }
+                        if (exit_latch.Poll(Gamepad::Gamepads(), [chord](const Gamepad& pad) {
+                            const auto pressed = pad.GetCurrentReading().Buttons & chord;
+                            return pressed == chord ? ExitChordState::Pressed :
+                                pressed == GamepadButtons::None ? ExitChordState::Released : ExitChordState::Partial;
+                        })) { result = RETURN_TO_LIBRARY; break; }
                     } catch (...) {
-                        released_pads.clear();
+                        exit_latch.Reset();
                     }
                 }
                 if (!saw_running && std::chrono::steady_clock::now() >= deadline) {

@@ -14,6 +14,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/input/native_exit_chord.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
@@ -131,7 +132,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool user_exit_requested = false;
             int last_state = -1;
             // Require a release from the same connected pad, while focused.
-            std::vector<Gamepad> released_pads;
+            NativeExitChord<Gamepad> exit_latch;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             for (;;) {
@@ -163,25 +164,19 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
                 bool exit_chord = false;
                 if (input_focus_lost || !focused) {
-                    released_pads.clear();
+                    exit_latch.Reset();
                     input_focus_lost = false;
                 }
                 if (focused && !window_closed) {
                     try {
-                        std::vector<Gamepad> next_released;
-                        for (const auto& pad : Gamepad::Gamepads()) {
-                            const auto buttons = pad.GetCurrentReading().Buttons;
-                            const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
-                            if ((buttons & chord) == chord) {
-                                if (armed) exit_chord = true;
-                            } else if ((buttons & chord) == GamepadButtons::None || armed) {
-                                next_released.push_back(pad);
-                            }
-                        }
-                        released_pads.swap(next_released);
+                        exit_chord = exit_latch.Poll(Gamepad::Gamepads(), [chord](const Gamepad& pad) {
+                            const auto pressed = pad.GetCurrentReading().Buttons & chord;
+                            return pressed == chord ? ExitChordState::Pressed :
+                                pressed == GamepadButtons::None ? ExitChordState::Released : ExitChordState::Partial;
+                        });
                     } catch (...) {
                         // A disappearing or unreadable controller is not a quit request.
-                        released_pads.clear();
+                        exit_latch.Reset();
                         exit_chord = false;
                     }
                 }

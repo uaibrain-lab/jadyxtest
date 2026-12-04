@@ -552,15 +552,19 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             // Only Eden owns this menu request; native engines manage focus themselves.
             if (!library_active) Jadyx::RequestGameMenuOpen();
         });
-        window.KeyDown([on_key](auto&&, KeyEventArgs const& args) {
+        // Do not consume another owner's keyboard events. Revoke callbacks
+        // before library_active (captured by reference) leaves this scope.
+        auto host_key_down = window.KeyDown(winrt::auto_revoke, [on_key, &library_active](auto&&, KeyEventArgs const& args) {
+            if (library_active) return;
             if (!args.KeyStatus().WasKeyDown) on_key(args.VirtualKey(), true);
             args.Handled(true);
         });
-        window.KeyUp([on_key](auto&&, KeyEventArgs const& args) {
+        auto host_key_up = window.KeyUp(winrt::auto_revoke, [on_key, &library_active](auto&&, KeyEventArgs const& args) {
+            if (library_active) return;
             on_key(args.VirtualKey(), false);
             args.Handled(true);
         });
-        window.CharacterReceived([&library_active](auto&&, CharacterReceivedEventArgs const& args) {
+        auto host_characters = window.CharacterReceived(winrt::auto_revoke, [&library_active](auto&&, CharacterReceivedEventArgs const& args) {
             if (library_active || !Jadyx::TextEntryActive()) return;
             const auto c = static_cast<wchar_t>(args.KeyCode());
             if (c >= 0x20 && c != 0x7F) Jadyx::PushTextEntryKey({.character = c});
