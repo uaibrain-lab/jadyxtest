@@ -185,6 +185,15 @@ public:
             DrawAppMode(view.app_memory_mib);
             return;
         }
+        // Once per app process, not on every return from a game or window resize.
+        static bool intro_seen = false;
+        if (!intro_seen) {
+            intro_seen = true;
+            startup_intro = now;
+        }
+        const float intro_time = startup_intro ?
+            std::chrono::duration<float>(now - *startup_intro).count() : 2.0f;
+        const bool intro_active = intro_time < 0.9f;
         using LibraryLayout::LibraryTab;
         const bool library = !view.loading && view.selected < scan.entries.size();
         const LibraryEntry* game = library ? &scan.entries[view.selected] : nullptr;
@@ -297,6 +306,25 @@ public:
         }
         if (!view.game_options.game) management_collapse.Snap(0);
         if (view.missing_content) Content::DrawMissingContent(*this);
+        // Use time already spent scanning; never sleep or postpone a ready library.
+        if (view.loading && intro_active) {
+            if (!intro_logo_tried) {
+                intro_logo_tried = true;
+                intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
+            }
+            if (intro_logo) {
+                const float p = std::clamp(intro_time / 0.6f, 0.0f, 1.0f);
+                const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
+                const float fade = std::clamp((0.9f - intro_time) / 0.23f, 0.0f, 1.0f);
+                Round(0, 0, 1280, 720, 0, 0x101114, fade);
+                const auto size = intro_logo->GetSize();
+                const float h = 370 * (0.9f + 0.1f * ease);
+                const float w = h * size.width / size.height;
+                const float y = (720 - h) / 2 + 12 * (1 - ease);
+                target->DrawBitmap(intro_logo.Get(), D2D1::RectF((1280-w)/2, y, (1280+w)/2, y+h),
+                                   ease * fade, D2D1_INTERPOLATION_MODE_LINEAR);
+            }
+        }
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
         // console) fails the frame, not the library: the next frame draws again.
         if (const HRESULT drawn = target->EndDraw(); FAILED(drawn)) {
@@ -305,7 +333,7 @@ public:
             last_draw_error = drawn;
         }
         winrt::check_hresult(swapchain->Present(1, 0));
-        animating = scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
+        animating = intro_active || scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
                     hero.Running(now) || backdrop_fade.Running(now) || tab_slide.Running(now) ||
                     filter_slide.Running(now) || management_collapse.Running(now) ||
                     list_scroll.Running(now) || grid_scroll.Running(now);
@@ -603,8 +631,21 @@ private:
     /// The wordmark; the tabs in the middle; the controller, the time and the user at the right.
     void DrawHeader(const LibraryView& view, Tween::Clock::time_point now) {
         using namespace LibraryLayout;
-        Type(L"J A D Y X", TypeRole::HeadlineSmall, Margin, HeaderTop + 6, 200, Palette::Text);
-        const float mark = Margin + MeasureType(L"J A D Y X", TypeRole::HeadlineSmall) + 14;
+        if (!jadyx_logo_tried) {
+            jadyx_logo_tried = true;
+            jadyx_logo = LoadAssetBitmap(L"JadyxLogo.png");
+        }
+        const float mark_x = Margin + (jadyx_logo ? 36.0f : 0.0f);
+        if (jadyx_logo) {
+            const float elapsed = startup_intro ?
+                std::chrono::duration<float>(now - *startup_intro).count() : 1.0f;
+            const float p = std::clamp(elapsed / 0.7f, 0.0f, 1.0f);
+            const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
+            target->DrawBitmap(jadyx_logo.Get(), D2D1::RectF(Margin, HeaderTop + 1, Margin + 32, HeaderTop + 33),
+                               ease, D2D1_INTERPOLATION_MODE_LINEAR);
+        }
+        Type(L"A R A R A", TypeRole::HeadlineSmall, mark_x, HeaderTop + 6, 200, Palette::Text);
+        const float mark = mark_x + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 14;
 
         // The tabs, with the bumpers that switch them at their ends.
         const std::vector<std::wstring_view> tabs{Tr(T::TabHome), Tr(T::TabLibrary), Tr(T::Online), Tr(T::TabSettings)};
@@ -3577,6 +3618,9 @@ private:
     std::optional<Ui::QrCode> nextendo_qr; ///< The sign-in's pairing link as a QR code.
     ComPtr<ID2D1Bitmap1> jadyx_logo;       ///< Assets/JadyxLogo.png, over the QR code's centre.
     bool jadyx_logo_tried{};               ///< Loaded once; a missing file leaves a white centre.
+    std::optional<Tween::Clock::time_point> startup_intro;
+    ComPtr<ID2D1Bitmap1> intro_logo;
+    bool intro_logo_tried{};
     bool animating{};
     bool ambient{}; ///< The backdrop shows, so it drifts.
     Tween::Clock::time_point ambient_epoch{Tween::Clock::now()}, last_frame{};

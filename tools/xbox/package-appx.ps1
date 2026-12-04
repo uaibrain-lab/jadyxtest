@@ -76,7 +76,7 @@ param(
     # Package version for the staged manifest (MAJOR.MINOR.BUILD.REVISION). The manifest in the
     # repo is left as it is.
     [string] $Version,
-    # A second app next to the release one: identity Jadyx.Canary, tile "Jadyx Canary". Windows
+    # A second app next to the release one: identity Jadyx.Canary, tile "Arara Canary". Windows
     # keeps its own LocalState (keys, firmware, saves, shaders); the games folder is shared.
     [switch] $Canary,
     # Signing certificate as a PFX file (CI), its password in $env:JADYX_PFX_PASSWORD. Without it
@@ -344,8 +344,8 @@ if ($mf.Package.Identity.Publisher -ne $PublisherCN) {
 }
 if ($Canary) {
     $mf.Package.Identity.Name = "Jadyx.Canary"
-    $mf.Package.Properties.DisplayName = "Jadyx Canary"
-    $mf.Package.Applications.Application.VisualElements.DisplayName = "Jadyx Canary"
+    $mf.Package.Properties.DisplayName = "Arara Canary"
+    $mf.Package.Applications.Application.VisualElements.DisplayName = "Arara Canary"
     Write-Host "identity : Jadyx.Canary (installs next to Jadyx)"
 }
 if ($Version -or $Canary) {
