@@ -4,7 +4,13 @@ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),
 const header=fs.readFileSync('src/jadyx/storage/network_portal_page.h','utf8');
 const script=header.match(/<script>([\s\S]*?)<\/script>/)[1];
 new vm.Script(script,{filename:'network-portal-page.js'});
-// /logo.png serves the app's controller logo; its embedded bytes must match the packaged asset.
+// /logo.png serves the app's Arara logo; its embedded bytes must match the packaged asset.
+assert.ok(header.includes('<span class="word">ARARA</span>'), 'portal brand must be Arara');
+const manifest=fs.readFileSync('dist/uwp/AppxManifest.xml','utf8');
+assert.match(manifest, /<Identity\s+Name="Jadyx"\s+Publisher="CN=JadyxDev"/);
+assert.match(manifest, /<DisplayName>Arara<\/DisplayName>/);
+assert.match(manifest, /<Application\s+Id="App"\s+Executable="jadyx\.exe"\s+EntryPoint="Jadyx\.App"/);
+assert.match(manifest, /<uap:VisualElements\s+DisplayName="Arara"/);
 const logo=fs.readFileSync('src/jadyx/storage/network_portal_logo.h','utf8').match(/Logo\[\]=\{([\s\S]*?)\};/)[1].match(/0x[0-9a-f]{2}/g).map(Number);
 assert.ok(Buffer.from(logo).equals(fs.readFileSync('dist/uwp/Assets/Square150x150Logo.scale-200.png')),'network_portal_logo.h is stale');
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');

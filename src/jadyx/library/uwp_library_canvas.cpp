@@ -307,7 +307,10 @@ public:
         if (!view.game_options.game) management_collapse.Snap(0);
         if (view.missing_content) Content::DrawMissingContent(*this);
         // Use time already spent scanning; never sleep or postpone a ready library.
-        if (view.loading && intro_active) {
+        if (view.loading && intro_active && view.tab == LibraryTab::Home &&
+            !management && !configuration.open && !configuration.network_screen &&
+            !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
+            !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor) {
             if (!intro_logo_tried) {
                 intro_logo_tried = true;
                 intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
@@ -635,8 +638,14 @@ private:
             jadyx_logo_tried = true;
             jadyx_logo = LoadAssetBitmap(L"JadyxLogo.png");
         }
-        const float mark_x = Margin + (jadyx_logo ? 36.0f : 0.0f);
-        if (jadyx_logo) {
+        const std::vector<std::wstring_view> tabs{Tr(T::TabHome), Tr(T::TabLibrary), Tr(T::Online), Tr(T::TabSettings)};
+        const float width = SegmentedWidth(tabs);
+        const float left = (1280 - width) / 2;
+        // Leave room for the largest navigation bumper before the tabs in every locale.
+        const float brand_end = Margin + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 36.0f;
+        const bool show_symbol = jadyx_logo && brand_end + BadgeWidth(L"LB") + 22 <= left;
+        const float mark_x = Margin + (show_symbol ? 36.0f : 0.0f);
+        if (show_symbol) {
             const float elapsed = startup_intro ?
                 std::chrono::duration<float>(now - *startup_intro).count() : 1.0f;
             const float p = std::clamp(elapsed / 0.7f, 0.0f, 1.0f);
@@ -648,13 +657,10 @@ private:
         const float mark = mark_x + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 14;
 
         // The tabs, with the bumpers that switch them at their ends.
-        const std::vector<std::wstring_view> tabs{Tr(T::TabHome), Tr(T::TabLibrary), Tr(T::Online), Tr(T::TabSettings)};
         const auto active = static_cast<std::size_t>(view.tab);
         if (header_shown) tab_slide.Set(static_cast<float>(active), now);
         else tab_slide.Snap(static_cast<float>(active));
         header_shown = true;
-        const float width = SegmentedWidth(tabs);
-        const float left = (1280 - width) / 2;
         Segmented(tabs, left, HeaderTop, HeaderButtonHeight, tab_slide.Value(now), active, false, LibraryHit::Tab);
         DrawOnlineMark(view, tabs, left, now);
         const float middle = HeaderTop + HeaderButtonHeight / 2;
