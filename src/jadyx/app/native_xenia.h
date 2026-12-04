@@ -54,8 +54,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     std::wstring native_game;
     // Keep the close subscription alive across media resolution, boot and release.
     CoreWindow::Closed_revoker close;
+    CoreWindow::Activated_revoker activation;
     try {
         close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+            // Remember even a deactivate/reactivate pair delivered in one event pump.
+            if (!focused) input_focus_lost = true;
+        });
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
@@ -103,13 +109,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     void* handle = nullptr;
     int result = 2;
     std::optional<PlaySession> history;
-    CoreWindow::Activated_revoker activation;
     try {
-        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
-            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
-            // Remember even a deactivate/reactivate pair delivered in one event pump.
-            if (!focused) input_focus_lost = true;
-        });
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
@@ -158,11 +158,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+            uint32_t width = initial_width, height = initial_height;
             for (;;) {
                 dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (closed) { result = 0; break; }
                 // CoreWindow bounds are DIPs; the runtime expects physical pixels.
-                uint32_t width = surface.width, height = surface.height;
                 try {
                     const auto bounds = window.Bounds();
                     const auto scale = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
@@ -170,7 +170,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                         width = static_cast<uint32_t>(bounds.Width * scale + 0.5);
                         height = static_cast<uint32_t>(bounds.Height * scale + 0.5);
                     }
-                } catch (...) {} // retain the launch dimensions if display information is unavailable
+                } catch (...) {} // retain the last valid physical viewport
                 const int state = tick(handle, width, height, focused ? 1 : 0);
                 // The engine may pump CoreWindow events inside tick. Do not poll
                 // input or record play time after a close delivered by that pump.
