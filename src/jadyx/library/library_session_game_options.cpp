@@ -28,6 +28,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         } else {
         game_options = {true, selected};
         game_options.foreign = foreign;
+        options_notice.clear();
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         if (game_options.ps2) {
             try {
@@ -36,7 +37,6 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
         requested_game_option = 0;
-        options_notice.clear();
         actions = 0;
         dirty = true;
         }
