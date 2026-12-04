@@ -32,11 +32,18 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         if (game_options.ps2) {
             try {
-                if (const auto data = ReadWholeFile(Ps2GraphicsPath()))
+                const auto path = Ps2GraphicsPath();
+                if (const auto data = ReadWholeFile(path)) {
                     game_options.ps2_graphics = ParsePs2Graphics(*data);
+                } else if (std::filesystem::exists(path)) {
+                    // Missing is a normal first launch; an existing unreadable file is not.
+                    Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed);
+                }
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
-        requested_game_option = 0;
+        // The fresh page already selects and activates category zero. A synthetic
+        // selection here would clear the load-failure notice in HandleGameOptions.
+        requested_game_option.reset();
         actions = 0;
         dirty = true;
         }
