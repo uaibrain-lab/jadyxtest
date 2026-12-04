@@ -15,6 +15,7 @@
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
+#include "jadyx/i18n/localization.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
 #include "jadyx/library/play_history.h"
@@ -83,6 +84,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto state = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_session_state_v2"));
     const auto release = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_release_v2"));
     if (!get_api || !state || !release) { WriteDiag("PS2: ABI export missing"); return NativePs2Unavailable; }
+    using MenuSubmit = int (*)(int, int);
+    using MenuOverlay = int (*)(uint32_t);
+    const auto menu_submit = reinterpret_cast<MenuSubmit>(GetProcAddress(module, "uaibrain_ps2_core_menu_submit_v2"));
+    const auto menu_result = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_result_v2"));
+    const auto menu_paused = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_paused_v2"));
+    const auto menu_overlay = reinterpret_cast<MenuOverlay>(GetProcAddress(module, "uaibrain_ps2_core_menu_overlay_v2"));
+    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay;
+    if (!menu_available) WriteDiag("PS2: optional menu extension missing; legacy exit chord");
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
         api->struct_size < sizeof(UaiBrainPs2CoreApiV2) || !api->attach_xaml_surface ||
@@ -131,7 +140,37 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool user_exit_requested = false;
             int last_state = -1;
             // Require a release from the same connected pad, while focused.
-            std::vector<Gamepad> released_pads;
+            struct PadState {
+                Gamepad pad;
+                GamepadButtons previous;
+                bool armed;
+            };
+            std::vector<PadState> pads_seen;
+            Gamepad menu_owner{nullptr};
+            bool menu_open = false;
+            bool confirm = false;
+            int pending = 0, selected = 0, slot = 1, notice = 0;
+            const auto language_tag = I18n::CurrentUiLanguage().tag;
+            const uint32_t language = language_tag.starts_with(L"pt") ? 1u :
+                                      language_tag.starts_with(L"es") ? 2u : 0u;
+            const auto refresh_menu = [&]() {
+                if (!menu_available) return;
+                const uint32_t snapshot = menu_open ? (1u | (static_cast<uint32_t>(selected) << 1) |
+                    (static_cast<uint32_t>(slot) << 4) | (static_cast<uint32_t>(notice) << 8) |
+                    (language << 11)) : 0u;
+                if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
+            };
+            const auto submit = [&](int command) {
+                confirm = false;
+                if (menu_submit(command, slot)) {
+                    pending = command;
+                    notice = command == UAIBRAIN_PS2_MENU_PAUSE ? 5 : 1;
+                } else {
+                    notice = 3;
+                    if (command == UAIBRAIN_PS2_MENU_PAUSE && menu_paused() != 1) menu_open = false;
+                }
+                refresh_menu();
+            };
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             for (;;) {
@@ -162,21 +201,96 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     try { PlaySession history{path, 0}; } catch (...) {}
                 }
                 bool exit_chord = false;
+                if (menu_available && pending) {
+                    const int outcome = menu_result();
+                    if (outcome != UAIBRAIN_PS2_MENU_PENDING) {
+                        const int finished = pending;
+                        pending = 0;
+                        const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
+                        notice = success ? 2 : 3;
+                        if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
+                            if (success && menu_paused() == 1) notice = 0;
+                            else if (menu_paused() != 1) menu_open = false;
+                        } else if (finished == UAIBRAIN_PS2_MENU_RESUME && success && menu_paused() == 0) {
+                            menu_open = false;
+                        }
+                        if (!menu_open) menu_owner = nullptr;
+                        refresh_menu();
+                    }
+                }
                 if (input_focus_lost || !focused) {
-                    released_pads.clear();
+                    pads_seen.clear();
                     input_focus_lost = false;
+                    confirm = false;
+                    if (menu_open && !pending) { notice = 0; refresh_menu(); }
                 }
                 if (focused) {
                     const auto pads = Gamepad::Gamepads();
-                    std::erase_if(released_pads, [&](const auto& known) {
-                        for (const auto& pad : pads) if (pad == known) return false;
+                    std::erase_if(pads_seen, [&](const auto& known) {
+                        for (const auto& pad : pads) if (pad == known.pad) return false;
                         return true;
                     });
+                    if (menu_owner) {
+                        bool present = false;
+                        for (const auto& pad : pads) if (pad == menu_owner) present = true;
+                        if (!present) { menu_owner = nullptr; confirm = false; }
+                    }
                     for (const auto& pad : pads) {
-                        const bool pressed = (pad.GetCurrentReading().Buttons & chord) == chord;
-                        const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
-                        if (!pressed && !armed) released_pads.push_back(pad);
-                        if (pressed && armed) exit_chord = true;
+                        const auto buttons = pad.GetCurrentReading().Buttons;
+                        auto known = std::find_if(pads_seen.begin(), pads_seen.end(),
+                            [&](const auto& item) { return item.pad == pad; });
+                        if (known == pads_seen.end()) {
+                            pads_seen.push_back({pad, buttons, (buttons & chord) != chord});
+                            continue; // Never act on buttons held when focus/connection is acquired.
+                        }
+                        const auto previous = known->previous;
+                        known->previous = buttons;
+                        const bool chord_down = (buttons & chord) == chord;
+                        const bool chord_edge = chord_down && known->armed && (previous & chord) != chord;
+                        if (!chord_down) known->armed = true;
+                        else if (chord_edge) known->armed = false;
+                        const auto pressed = [&](GamepadButtons key) {
+                            return (buttons & key) == key && (previous & key) != key;
+                        };
+                        if (exit_requested) continue;
+                        if (chord_edge && !menu_open && !pending) {
+                            if (!menu_available || current != 2) { exit_chord = true; continue; }
+                            menu_owner = pad;
+                            menu_open = true;
+                            selected = 0;
+                            submit(UAIBRAIN_PS2_MENU_PAUSE);
+                            continue;
+                        }
+                        if (!menu_open || pending) continue;
+                        if (!menu_owner) {
+                            if (chord_edge) menu_owner = pad;
+                            continue;
+                        }
+                        if (pad != menu_owner) continue;
+                        if (chord_edge || pressed(GamepadButtons::B)) {
+                            if (confirm && !chord_edge) {
+                                confirm = false;
+                                notice = 0;
+                                refresh_menu();
+                            } else {
+                                submit(UAIBRAIN_PS2_MENU_RESUME);
+                            }
+                            continue;
+                        }
+                        if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
+                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 3 : 1)) % 4;
+                            confirm = false; notice = 0; refresh_menu();
+                        } else if ((selected == 1 || selected == 2) &&
+                                   (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
+                            slot = 1 + ((slot - 1 + (pressed(GamepadButtons::DPadLeft) ? 9 : 1)) % 10);
+                            confirm = false; notice = 0; refresh_menu();
+                        } else if (pressed(GamepadButtons::A)) {
+                            if (selected == 0) submit(UAIBRAIN_PS2_MENU_RESUME);
+                            else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }
+                            else if (selected == 1) submit(UAIBRAIN_PS2_MENU_SAVE_SLOT);
+                            else if (selected == 2) submit(UAIBRAIN_PS2_MENU_LOAD_SLOT);
+                            else { confirm = false; exit_chord = true; }
+                        }
                     }
                 }
                 const auto now = Clock::now();
@@ -188,6 +302,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                                  : "PS2: exit chord; requesting stop");
                     user_exit_requested = exit_chord && !startup_expired && !window_closed;
                     exit_requested = true;
+                    if (menu_open) { menu_open = false; refresh_menu(); }
                     shutdown_deadline = now + shutdown_limit;
                     api->request_exit();
                 }
