@@ -62,19 +62,24 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+                if (window_closed) { task.wait(); return 0; }
                 window.Dispatcher().ProcessEvents(winrt::Windows::UI::Core::CoreProcessEventsOption::ProcessAllIfPresent);
                 ::Sleep(16);
             }
-            native_game = task.get();
             if (window_closed) return 0;
+            native_game = task.get();
             if (native_game.empty()) { WriteDiag("PS2: authorized media has no direct FromApp access"); return 16; }
         } else {
             native_game = winrt::to_hstring(path).c_str();
         }
+        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+        if (window_closed) return 0;
+        if (native_game.empty() || !std::filesystem::path(native_game).is_absolute()) return 16;
     } catch (...) { WriteDiag("PS2: media resolution failed"); return 16; }
     // Keep the module loaded for the process lifetime: WinRT callbacks may
     // still have code addresses in it even after the VM/CPU thread is joined.
-    static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+    static HMODULE module = nullptr;
+    if (!module) module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
     if (!module) { WriteDiag("PS2: LoadPackagedLibrary failed"); return NativePs2Unavailable; }
     using GetApi = const UaiBrainPs2CoreApiV2* (*)();
     using Status = int (*)();
@@ -94,6 +99,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
         if (window_closed) return 0;
+        if (!surface.core_window || !surface.width || !surface.height) {
+            WriteDiag("PS2: invalid initial CoreWindow surface");
+            return NativePs2Unavailable;
+        }
         attached = api->attach_xaml_surface(surface.core_window, surface.width, surface.height) != 0;
         if (!attached && !window_closed) WriteDiag("PS2: attach_xaml_surface failed");
         int boot_result = -1;
@@ -191,11 +200,17 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         }
     } catch (...) {
         WriteDiag("PS2: native host exception");
-        if (attached) api->request_exit();
+        if (attached) {
+            try { api->request_exit(); }
+            catch (...) { WriteDiag("PS2: exit request raised an exception"); }
+        }
     }
     // Do not start Eden or rebuild its library swapchain while PCSX2 still
     // owns GPU/CPU resources. A failed release terminates this host session.
-    if (!release()) {
+    bool released = false;
+    try { released = release() == 1; }
+    catch (...) { WriteDiag("PS2: release raised an exception"); }
+    if (!released) {
         WriteDiag("PS2: release failed; refusing another engine in this process");
         return NativePs2ReleaseFailed;
     }
