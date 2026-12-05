@@ -109,14 +109,17 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (requested_game_option == game_options.selected && !game_options.activate && can_switch) {
         game_options.focus = GameOptionsFocus::Content;
         game_options.confirm_discard = false;
-        requested_game_option.reset(); options_notice.clear(); dirty = true;
+        requested_game_option.reset();
+        if (!game_options.ps2 || game_options.ps2_settings_loaded) options_notice.clear();
+        dirty = true;
     }
     if (requested_game_option && can_switch) {
         const auto changed = content_session && content_session->Changed() ?
             std::optional{content_session->Application()} : std::nullopt;
         content_session.reset(); requested_manager_tab.reset();
         SelectGameOption(game_options, *requested_game_option);
-        requested_game_option.reset(); options_notice.clear();
+        requested_game_option.reset();
+        if (!game_options.ps2 || game_options.ps2_settings_loaded) options_notice.clear();
         if (changed) {
             mod_session.reset(); cheat_session.reset();
             ForgetContent(*changed);
