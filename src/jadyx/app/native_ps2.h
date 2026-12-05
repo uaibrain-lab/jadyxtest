@@ -153,6 +153,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             Gamepad menu_owner{nullptr};
             bool menu_open = false;
             bool confirm = false;
+            bool resume_after_release = false;
             using DiscPickerOperation = winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Storage::StorageFile>;
             DiscPickerOperation disc_picker{nullptr};
             int pending = 0, selected = 0, slot = 1, notice = 0;
@@ -175,6 +176,12 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     notice = 3;
                     if (command == UAIBRAIN_PS2_MENU_PAUSE && menu_paused() != 1) menu_open = false;
                 }
+                refresh_menu();
+            };
+            const auto request_resume = [&]() {
+                confirm = false;
+                resume_after_release = true;
+                notice = 1;
                 refresh_menu();
             };
             const auto pick_disc = [&]() {
@@ -257,8 +264,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (input_focus_lost || !focused) {
                     pads_seen.clear();
                     input_focus_lost = false;
-                    confirm = false;
-                    if (menu_open && !pending && !disc_picker) { notice = 0; refresh_menu(); }
+                    if (confirm || resume_after_release) {
+                        confirm = false;
+                        resume_after_release = false;
+                        if (menu_open && !pending && !disc_picker) { notice = 0; refresh_menu(); }
+                    }
                 }
                 if (focused) {
                     const auto pads = Gamepad::Gamepads();
@@ -269,7 +279,16 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     if (menu_owner) {
                         bool present = false;
                         for (const auto& pad : pads) if (pad == menu_owner) present = true;
-                        if (!present) { menu_owner = nullptr; confirm = false; }
+                        if (!present) { menu_owner = nullptr; confirm = false; resume_after_release = false; notice = 0; refresh_menu(); }
+                    }
+                    // Don't resume the guest with A/B/Menu/View still pressed.
+                    // Wait for a neutral owner pad; if it disconnected, another
+                    // pad can acquire ownership with the menu chord.
+                    if (resume_after_release && !pending && !disc_picker && menu_owner) {
+                        if (menu_owner.GetCurrentReading().Buttons == GamepadButtons::None) {
+                            resume_after_release = false;
+                            submit(UAIBRAIN_PS2_MENU_RESUME);
+                        }
                     }
                     for (const auto& pad : pads) {
                         const auto buttons = pad.GetCurrentReading().Buttons;
@@ -297,7 +316,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             submit(UAIBRAIN_PS2_MENU_PAUSE);
                             continue;
                         }
-                        if (!menu_open || pending) continue;
+                        if (!menu_open || pending || resume_after_release) continue;
                         if (!menu_owner) {
                             if (chord_edge) menu_owner = pad;
                             continue;
@@ -309,7 +328,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 notice = 0;
                                 refresh_menu();
                             } else {
-                                submit(UAIBRAIN_PS2_MENU_RESUME);
+                                request_resume();
                             }
                             continue;
                         }
@@ -321,7 +340,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             slot = 1 + ((slot - 1 + (pressed(GamepadButtons::DPadLeft) ? 9 : 1)) % 10);
                             confirm = false; notice = 0; refresh_menu();
                         } else if (pressed(GamepadButtons::A)) {
-                            if (selected == 0) submit(UAIBRAIN_PS2_MENU_RESUME);
+                            if (selected == 0) request_resume();
                             else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }
                             else if (selected == 1) submit(UAIBRAIN_PS2_MENU_SAVE_SLOT);
                             else if (selected == 2) submit(UAIBRAIN_PS2_MENU_LOAD_SLOT);
