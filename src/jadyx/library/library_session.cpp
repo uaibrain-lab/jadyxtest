@@ -162,7 +162,7 @@ std::optional<std::string> LibrarySession::Run() {
         OpenGameOptions(on_game);
         if (game_options.open) {
             // A rescan may have replaced the list under the page.
-            if (!content_session && game_options.game >= scan.entries.size()) {
+            if (!ps2_storage_task.valid() && !content_session && game_options.game >= scan.entries.size()) {
                 game_options = {};
                 cheat_session.reset();
                 mod_session.reset();

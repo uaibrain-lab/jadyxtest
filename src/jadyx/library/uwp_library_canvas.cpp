@@ -3120,6 +3120,13 @@ private:
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
                     else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
                     else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
+                    else if (row.type == Ps2Value::BackupCard) {
+                        const auto& files = view.page.ps2_card_files;
+                        value = pt ? L"Sem cartões" : L"No cards";
+                        if (!files.empty()) {
+                            try { value = winrt::to_hstring(files[view.page.ps2_backup_card_index % files.size()]).c_str(); } catch (...) {}
+                        }
+                    }
                     else if (!view.page.ps2_settings_loaded) value = L"—";
                     Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);

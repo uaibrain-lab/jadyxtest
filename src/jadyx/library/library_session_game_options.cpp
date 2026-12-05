@@ -46,6 +46,22 @@ bool CreateNativePs2Hdd(unsigned kind) {
         return create(name.c_str(), sizes[kind]) != 0;
     } catch (...) { return false; }
 }
+bool BackupNativePs2Card(const std::string& source) {
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using BackupCard = int (*)(const wchar_t*, const wchar_t*);
+        const auto backup = reinterpret_cast<BackupCard>(GetProcAddress(module, "uaibrain_ps2_core_backup_card_v2"));
+        if (!backup) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-Backup-" + std::to_wstring(stamp) + L".ps2";
+        return backup(winrt::to_hstring(source).c_str(),name.c_str()) != 0;
+    } catch (...) { return false; }
+}
 std::vector<std::string> Ps2LocalFiles(bool bios) {
     const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
     std::vector<std::string> result;
@@ -590,6 +606,25 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                         ps2_storage_task = std::async(std::launch::async, [kind = game_options.ps2_card_create_type] {
                             winrt::init_apartment(winrt::apartment_type::multi_threaded);
                             return CreateNativePs2Card(kind);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::BackupCard) {
+                const auto count = game_options.ps2_card_files.size();
+                if (count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
+                auto& selected = game_options.ps2_backup_card_index;
+                selected %= count;
+                if (actions & (Left | Right)) {
+                    selected = (selected + ((actions & Left) ? count - 1 : 1)) % count;
+                } else if (actions & Play) {
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[selected]] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return BackupNativePs2Card(source);
                         });
                         game_options.ps2_storage_busy = true;
                     } catch (...) { Notify(now, T::SystemSaveFailed); }
