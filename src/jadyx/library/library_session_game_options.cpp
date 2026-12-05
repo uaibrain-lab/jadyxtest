@@ -13,12 +13,19 @@ std::vector<std::string> Ps2LocalFiles(bool bios) {
     std::vector<std::string> result;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec) || ec) continue;
+        std::error_code entry_ec;
+        const bool regular = it->is_regular_file(entry_ec);
+        if (entry_ec) continue;
+        const bool folder_card = !bios && !regular && it->is_directory(entry_ec) && !entry_ec &&
+            std::filesystem::is_regular_file(it->path() / L"_pcsx2_superblock", entry_ec) && !entry_ec;
+        if (!regular && !folder_card) continue;
         const auto encoded = it->path().filename().u8string();
         const std::string filename(encoded.begin(),encoded.end());
         auto ext = it->path().extension().wstring();
         std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
-        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : ext==L".ps2")) result.push_back(filename);
+        const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
+        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : folder_card || card_extension))
+            result.push_back(filename);
     }
     std::sort(result.begin(),result.end());
     return result;
