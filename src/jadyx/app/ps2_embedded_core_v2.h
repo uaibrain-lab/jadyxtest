@@ -65,7 +65,8 @@ typedef enum UaiBrainPs2MenuResultV2 {
  UAIBRAIN_PS2_MENU_IDLE=0,
  UAIBRAIN_PS2_MENU_PENDING=1,
  UAIBRAIN_PS2_MENU_SUCCEEDED=2,
- UAIBRAIN_PS2_MENU_FAILED=3
+ UAIBRAIN_PS2_MENU_FAILED=3,
+ UAIBRAIN_PS2_MENU_HARDCORE=4
 } UaiBrainPs2MenuResultV2;
 // 1 = accepted, not completed. Slots 1..10 only; save/load require a paused VM.
 // A rejected submission leaves the previous result unchanged.
@@ -75,7 +76,7 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_result_v2(void);
 // -1 = unavailable, 0 = running, 1 = paused.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
-// 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing);
+// 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
 // 11..12 language (0 English,1 Portuguese,2 Spanish). Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
 // Same pending/result protocol. Caller supplies a user-selected native path;

@@ -1325,7 +1325,7 @@ inline constexpr std::array<Ps2Row, 1333> Ps2Rows{
     Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Achievements","Enabled",L"Enable achievements",L"Ativar conquistas",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::System,"Achievements","ChallengeMode",L"Hardcore (disables save states)",L"Hardcore (desativa save states)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","ChallengeMode",L"Hardcore (blocks state loading)",L"Hardcore (bloqueia carregar estados)",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","SpectatorMode",L"Spectator mode",L"Modo espectador",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","EncoreMode",L"Encore mode",L"Modo repetição",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","UnofficialTestMode",L"Unofficial achievements",L"Conquistas não oficiais",Ps2Value::Toggle,0,1,1},
