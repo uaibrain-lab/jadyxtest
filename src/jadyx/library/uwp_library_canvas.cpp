@@ -3082,7 +3082,7 @@ private:
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
                 const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
                     (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
-                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port);
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
                     (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
@@ -3095,7 +3095,7 @@ private:
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
-                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port);
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank);
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
@@ -3111,7 +3111,8 @@ private:
                         } else value = files.empty() ? (pt ? L"Importar pelo Portal" : L"Import via Portal") :
                             view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
-                    if (!view.page.ps2_settings_loaded) value = L"—";
+                    if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
+                    else if (!view.page.ps2_settings_loaded) value = L"—";
                     Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);
                     AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);

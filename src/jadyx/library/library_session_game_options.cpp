@@ -495,20 +495,26 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
-        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port);
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
         if (row >= count) row = 0;
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
+            if (Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank)].type == Ps2Value::MacroBank) {
+                game_options.ps2_macro_bank = (game_options.ps2_macro_bank + ((actions & Left) ? 16 : 1)) % 17;
+                row = 0;
+                dirty = true;
+                return;
+            }
             if (!game_options.ps2_settings_loaded) {
                 Notify(now, T::SystemSaveFailed);
                 dirty = true;
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port);
+            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank);
             if (Ps2Rows[index].type == Ps2Value::File)
                 CyclePs2File(next,index,*page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files,(actions & Left) != 0);
             else CyclePs2Setting(next,index,(actions & Left) != 0);
