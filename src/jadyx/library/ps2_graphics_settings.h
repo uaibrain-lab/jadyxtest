@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1248> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1249> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -1255,6 +1255,7 @@ inline constexpr std::array<Ps2Row, 1248> Ps2Rows{
     Ps2Row{Ps2Page::System,"Hotkeys","IncreaseVolume",L"Hotkey · Increase volume",L"Atalho · Aumentar volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::Saves,"Saves","",L"Create memory card (A)",L"Criar memory card (A)",Ps2Value::CreateCard,0,5,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card1File",L"Slot 1 file (internal)",L"Arquivo do slot 1 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card2File",L"Slot 2 file (internal)",L"Arquivo do slot 2 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
@@ -1319,7 +1320,7 @@ inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
             const auto& row = Ps2Rows[k];
-            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank)) continue;
+            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard)) continue;
             if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
             else if (n >= row.min && n <= row.max) result.values[k] = n;
         }
@@ -1331,7 +1332,7 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
     std::string_view section;
     for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
         const auto& row = Ps2Rows[k];
-        if (row.type == Ps2Value::MacroBank) continue;
+        if (row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard) continue;
         if (section != row.section) {
             section = row.section; out += '['; out += section; out += "]\n";
         }
@@ -1353,7 +1354,7 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
-    if (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank) return;
+    if (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard) return;
     auto& value = settings.values[index];
     if (value < row.min || value > row.max) value = previous ? row.max : row.min;
     else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
@@ -1377,6 +1378,11 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
     case Ps2Value::File: return {};
+    case Ps2Value::CreateCard: {
+        constexpr std::array en{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
+        constexpr std::array br{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Pasta"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
     case Ps2Value::MacroBank: return value == 0 ? (pt ? L"Botões e ajustes" : L"Bindings and settings") : L"Macro " + std::to_wstring(value);
     case Ps2Value::UsbDevice: {
         constexpr std::array en{L"Not connected",L"Wheel / gamepad",L"Mass storage",L"Microphone",L"Logitech headset",L"Keyboard",L"Mouse",L"Rock Band drums",L"Buzz controllers",L"EyeToy",L"Trance vibrator",L"Sega microphone",L"Printer",L"Keyboardmania",L"GunCon 2",L"DJ turntable",L"Gametrak",L"RealPlay",L"Train controller"};

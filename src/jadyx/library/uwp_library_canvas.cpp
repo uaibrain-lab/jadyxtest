@@ -3117,6 +3117,7 @@ private:
                             view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
+                    else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
                     else if (!view.page.ps2_settings_loaded) value = L"—";
                     Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);

@@ -3,11 +3,31 @@
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/library/ps2_profile_storage.h"
+#include <windows.h>
+#include <winrt/Windows.ApplicationModel.h>
 
 namespace Jadyx {
 using I18n::Tr;
 
 namespace {
+bool CreateNativePs2Card(unsigned kind) {
+    if (kind > 5) return false;
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        // Keep the packaged module loaded for the process, as native_ps2.h does.
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using CreateCard = int (*)(const wchar_t*, int);
+        const auto create = reinterpret_cast<CreateCard>(GetProcAddress(module, "uaibrain_ps2_core_create_card_v2"));
+        if (!create) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-" + std::to_wstring(stamp) + L".ps2";
+        return create(name.c_str(), static_cast<int>(kind)) != 0;
+    } catch (...) { return false; }
+}
 std::vector<std::string> Ps2LocalFiles(bool bios) {
     const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
     std::vector<std::string> result;
@@ -527,7 +547,19 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
-            if (Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank)].type == Ps2Value::MacroBank) {
+            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank)].type;
+            if (type == Ps2Value::CreateCard) {
+                if (actions & (Left | Right)) {
+                    game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
+                } else if (actions & Play) {
+                    const bool created = CreateNativePs2Card(game_options.ps2_card_create_type);
+                    if (created) game_options.ps2_card_files = Ps2LocalFiles(false);
+                    Notify(now, created ? T::SettingsSaved : T::SystemSaveFailed);
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::MacroBank) {
                 game_options.ps2_macro_bank = (game_options.ps2_macro_bank + ((actions & Left) ? 16 : 1)) % 17;
                 row = 0;
                 dirty = true;
