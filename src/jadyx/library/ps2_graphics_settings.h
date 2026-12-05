@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1261> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1333> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -58,6 +58,64 @@ inline constexpr std::array<Ps2Row, 1261> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowCPU",L"Show CPU usage",L"Mostrar uso de CPU",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowGPU",L"Show GPU usage",L"Mostrar uso de GPU",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowIndicators",L"Show status indicators",L"Mostrar indicadores de estado",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","pcrtc_antiblur",L"Anti-blur",L"Redução de borrão",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","HWROV",L"Rasterizer ordered views",L"Rasterização ordenada (ROV)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks",L"Manual hardware fixes",L"Correções manuais de hardware",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_CPU_FB_Conversion",L"CPU framebuffer conversion",L"Conversão framebuffer pela CPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_DisableDepthSupport",L"Disable depth conversion",L"Desativar conversão de profundidade",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_Disable_Safe_Features",L"Disable safe features",L"Desativar recursos seguros",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_DisableRenderFixes",L"Disable render fixes",L"Desativar correções de renderização",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","preload_frame_with_gs_data",L"Preload frame data",L"Pré-carregar dados GS",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_DisablePartialInvalidation",L"Disable partial invalidation",L"Desativar invalidação parcial",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_ReadTCOnClose",L"Read targets on close",L"Ler alvos ao fechar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_EstimateTextureRegion",L"Estimate texture region",L"Estimar região de textura",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","paltex",L"GPU palette conversion",L"Conversão de paleta pela GPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_DrawBuffering",L"Draw buffering",L"Buffer de desenho",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_align_sprite_X",L"Align sprites",L"Alinhar sprites",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_merge_pp_sprite",L"Merge sprites",L"Combinar sprites",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_ForceEvenSpritePosition",L"Force even sprite position",L"Forçar posição par dos sprites",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_NativePaletteDraw",L"Native palette draws",L"Desenho de paleta nativa",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","LoadTextureReplacements",L"Load replacement textures",L"Carregar texturas substitutas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","LoadTextureReplacementsAsync",L"Async replacement loading",L"Carregar texturas assincronamente",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","PrecacheTextureReplacements",L"Precache replacement textures",L"Pré-carregar texturas substitutas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DumpReplaceableTextures",L"Dump textures",L"Exportar texturas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DumpReplaceableMipmaps",L"Dump mipmaps",L"Exportar mipmaps",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DumpTexturesWithFMVActive",L"Dump FMV textures",L"Exportar texturas FMV",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShadeBoost",L"Shade boost",L"Ajuste de cores",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DisableFramebufferFetch",L"Disable framebuffer fetch",L"Desativar leitura framebuffer",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DisableShaderCache",L"Disable shader cache",L"Desativar cache de shaders",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DisableVertexShaderExpand",L"Disable vertex expansion",L"Desativar expansão de vértices",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ScreenshotSize",L"Screenshot resolution",L"Resolução de captura",Ps2Value::ShotSize,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ScreenshotFormat",L"Screenshot format",L"Formato de captura",Ps2Value::ShotFormat,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ScreenshotQuality",L"Screenshot quality",L"Qualidade de captura",Ps2Value::Percent,1,100,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","StretchY",L"Vertical stretch",L"Esticamento vertical",Ps2Value::Percent,10,300,5},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CropLeft",L"Crop left",L"Recorte esquerdo",Ps2Value::Pixels,0,720,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CropTop",L"Crop top",L"Recorte superior",Ps2Value::Pixels,0,720,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CropRight",L"Crop right",L"Recorte direito",Ps2Value::Pixels,0,720,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CropBottom",L"Crop bottom",L"Recorte inferior",Ps2Value::Pixels,0,720,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_CPUSpriteRenderBW",L"CPU sprite width index",L"Índice de largura sprite CPU",Ps2Value::Integer,0,10,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_CPUSpriteRenderLevel",L"CPU sprite render level",L"Nível de renderização sprite CPU",Ps2Value::SpriteLevel,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_CPUCLUTRender",L"CPU CLUT rendering",L"Renderização CLUT CPU",Ps2Value::ClutMode,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_GPUTargetCLUTMode",L"GPU target CLUT",L"CLUT alvo GPU",Ps2Value::GpuClut,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_AutoFlushLevel",L"Auto flush",L"Flush automático",Ps2Value::AutoFlush,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_TextureInsideRt",L"Texture inside target",L"Textura dentro do alvo",Ps2Value::InsideRt,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_Limit24BitDepth",L"24-bit depth limit",L"Limite de profundidade 24 bits",Ps2Value::DepthLimit,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_round_sprite_offset",L"Round sprite",L"Arredondamento sprite",Ps2Value::RoundSprite,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_BilinearHack",L"Dirty bilinear upscale",L"Bilinear no upscale",Ps2Value::DirtyBilinear,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_SkipDraw_Start",L"Skip draw start",L"Início skip draw",Ps2Value::Integer,0,5000,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_SkipDraw_End",L"Skip draw end",L"Fim skip draw",Ps2Value::Integer,0,5000,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_HalfPixelOffset",L"Half-pixel offset",L"Deslocamento meio pixel",Ps2Value::HalfPixel,0,5,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_native_scaling",L"Native scaling",L"Escala nativa",Ps2Value::NativeScale,0,4,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShadeBoost_Brightness",L"Brightness",L"Brilho",Ps2Value::Integer,1,100,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShadeBoost_Contrast",L"Contrast",L"Contraste",Ps2Value::Integer,1,100,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShadeBoost_Gamma",L"Gamma",L"Gama",Ps2Value::Integer,1,100,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShadeBoost_Saturation",L"Saturation",L"Saturação",Ps2Value::Integer,1,100,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","TVShader",L"TV shader",L"Filtro de TV",Ps2Value::TvShader,0,7,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","HWDownloadMode",L"Hardware download mode",L"Modo de leitura GS",Ps2Value::HwDownload,0,4,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","GSDumpCompression",L"GS dump compression",L"Compressão dump GS",Ps2Value::GsCompression,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","TriFilterIndex",L"Trilinear filtering",L"Filtragem trilinear",Ps2Value::TriFilter,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_TCOffsetX",L"Texture offset X",L"Deslocamento textura X",Ps2Value::SignedOffset,0,8192,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks_TCOffsetY",L"Texture offset Y",L"Deslocamento textura Y",Ps2Value::SignedOffset,0,8192,1},
     Ps2Row{Ps2Page::Audio,"Audio","Volume",L"Normal volume",L"Volume normal",Ps2Value::Percent,0,200,10},
     Ps2Row{Ps2Page::Audio,"Audio","FastVolume",L"Fast-forward volume",L"Volume em avanço rápido",Ps2Value::Percent,0,200,10},
     Ps2Row{Ps2Page::Audio,"Audio","Mute",L"Mute all sound",L"Silenciar áudio",Ps2Value::Toggle,0,1,1},
@@ -1266,6 +1324,20 @@ inline constexpr std::array<Ps2Row, 1261> Ps2Rows{
     Ps2Row{Ps2Page::System,"Hotkeys","IncreaseVolume",L"Hotkey · Increase volume",L"Atalho · Aumentar volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Achievements","Enabled",L"Enable achievements",L"Ativar conquistas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","ChallengeMode",L"Hardcore (disables save states)",L"Hardcore (desativa save states)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","SpectatorMode",L"Spectator mode",L"Modo espectador",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","EncoreMode",L"Encore mode",L"Modo repetição",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","UnofficialTestMode",L"Unofficial achievements",L"Conquistas não oficiais",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","Notifications",L"Achievement notifications",L"Notificações de conquistas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","LeaderboardNotifications",L"Leaderboard notifications",L"Notificações de ranking",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","SoundEffects",L"Sound effects",L"Efeitos sonoros",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","Overlays",L"Achievement overlays",L"Indicadores de conquistas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","LBOverlays",L"Leaderboard overlays",L"Indicadores de ranking",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Achievements","NotificationPosition",L"Notification position",L"Posição de notificações",Ps2Value::Alignment,0,8,1},
+    Ps2Row{Ps2Page::System,"Achievements","OverlayPosition",L"Overlay position",L"Posição dos indicadores",Ps2Value::Alignment,0,8,1},
+    Ps2Row{Ps2Page::System,"Achievements","NotificationsDuration",L"Notification duration",L"Duração das notificações",Ps2Value::Seconds,3,30,1},
+    Ps2Row{Ps2Page::System,"Achievements","LeaderboardsDuration",L"Leaderboard notification duration",L"Duração de avisos de ranking",Ps2Value::Seconds,3,30,1},
     Ps2Row{Ps2Page::Saves,"Saves","",L"Create memory card (A)",L"Criar memory card (A)",Ps2Value::CreateCard,0,5,1},
     Ps2Row{Ps2Page::Saves,"Saves","",L"Backup memory card (A)",L"Copiar memory card (A)",Ps2Value::BackupCard,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card1File",L"Slot 1 file (internal)",L"Arquivo do slot 1 (interno)",Ps2Value::File,0,0,1},
@@ -1391,6 +1463,27 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
     case Ps2Value::File: return {};
     case Ps2Value::BackupCard: return {};
+    case Ps2Value::ShotSize: { constexpr std::array a{L"Display corrected",L"Internal corrected",L"Internal uncorrected"}; constexpr std::array b{L"Tela corrigida",L"Interna corrigida",L"Interna sem correção"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::ShotFormat: { constexpr std::array a{L"PNG",L"JPEG",L"WebP"}; constexpr std::array b{L"PNG",L"JPEG",L"WebP"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::SpriteLevel: { constexpr std::array a{L"Sprites",L"Sprites/triangles",L"Blended sprites/triangles"}; constexpr std::array b{L"Sprites",L"Sprites/triângulos",L"Sprites/triângulos com blending"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::ClutMode: { constexpr std::array a{L"Off",L"Normal",L"Aggressive"}; constexpr std::array b{L"Desativado",L"Normal",L"Agressivo"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::GpuClut: { constexpr std::array a{L"Off",L"Exact match",L"Inside target"}; constexpr std::array b{L"Desativado",L"Exato",L"Dentro do alvo"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::AutoFlush: { constexpr std::array a{L"Off",L"Sprites",L"All primitives"}; constexpr std::array b{L"Desativado",L"Sprites",L"Todos"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::InsideRt: { constexpr std::array a{L"Off",L"Inside target",L"Merge targets"}; constexpr std::array b{L"Desativado",L"Dentro do alvo",L"Combinar alvos"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::DepthLimit: { constexpr std::array a{L"Off",L"Upper bits",L"Lower bits"}; constexpr std::array b{L"Desativado",L"Bits superiores",L"Bits inferiores"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::RoundSprite: { constexpr std::array a{L"Off",L"Half",L"Full"}; constexpr std::array b{L"Desativado",L"Meio",L"Completo"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::DirtyBilinear: { constexpr std::array a{L"Auto",L"Bilinear",L"Nearest"}; constexpr std::array b{L"Automático",L"Bilinear",L"Vizinho próximo"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::HalfPixel: { constexpr std::array a{L"Off",L"Vertex",L"Texture",L"Aggressive texture",L"Native",L"Native with offset"}; constexpr std::array b{L"Desativado",L"Vértice",L"Textura",L"Textura agressiva",L"Nativo",L"Nativo com deslocamento"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::NativeScale: { constexpr std::array a{L"Off",L"Normal",L"Aggressive",L"Normal maintain upscale",L"Aggressive maintain upscale"}; constexpr std::array b{L"Desativado",L"Normal",L"Agressivo",L"Normal com upscale",L"Agressivo com upscale"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::TvShader: { constexpr std::array a{L"None",L"Scanline",L"Diagonal",L"Triangular",L"Wave",L"Lottes CRT",L"4xRGSS",L"NxAGSS"}; constexpr std::array b{L"Nenhum",L"Scanline",L"Diagonal",L"Triangular",L"Wave",L"Lottes CRT",L"4xRGSS",L"NxAGSS"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::HwDownload: { constexpr std::array a{L"Accurate",L"Accurate force full",L"Disable readbacks",L"Unsynchronized",L"Disabled"}; constexpr std::array b{L"Preciso",L"Preciso completo",L"Sem readback",L"Sem sincronização",L"Desativado"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::GsCompression: { constexpr std::array a{L"Uncompressed",L"LZMA",L"Zstandard"}; constexpr std::array b{L"Sem compressão",L"LZMA",L"Zstandard"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::TriFilter: { constexpr std::array a{L"Auto",L"Off",L"PS2",L"Forced"}; constexpr std::array b{L"Automático",L"Desativado",L"PS2",L"Forçado"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::Alignment: { constexpr std::array a{L"Top left",L"Top center",L"Top right",L"Center left",L"Center",L"Center right",L"Bottom left",L"Bottom center",L"Bottom right"}; constexpr std::array b{L"Superior esquerdo",L"Superior centro",L"Superior direito",L"Centro esquerdo",L"Centro",L"Centro direito",L"Inferior esquerdo",L"Inferior centro",L"Inferior direito"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::Pixels: return std::to_wstring(value)+L" px";
+    case Ps2Value::Seconds: return std::to_wstring(value)+L" s";
+    case Ps2Value::SignedOffset: return std::to_wstring(value-4096);
+    case Ps2Value::Integer:
     case Ps2Value::Octet: return std::to_wstring(value);
     case Ps2Value::DnsMode: {
         constexpr std::array en{L"Manual",L"Auto",L"Internal"};
