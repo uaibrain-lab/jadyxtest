@@ -3082,15 +3082,20 @@ private:
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
                 const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
                     (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
-                const auto count = Ps2RowCount(*page);
-                const std::wstring scope_label = view.page.ps2_settings_loaded ?
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port);
+                std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
                     (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
+                if (*page == Ps2Page::Controls) {
+                    constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
+                    scope_label += L"  ·  LT/RT: ";
+                    scope_label += ports[view.page.ps2_pad_port-1];
+                }
                 Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
-                    const auto k = Ps2RowIndex(*page, index);
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port);
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;

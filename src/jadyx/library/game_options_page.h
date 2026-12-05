@@ -131,6 +131,7 @@ struct GameOptionsPage {
     std::vector<std::string> ps2_bios_files;
     std::vector<std::string> ps2_card_files;
     std::size_t ps2_graphics_row{};
+    unsigned ps2_pad_port{1};
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {

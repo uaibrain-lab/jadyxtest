@@ -481,7 +481,14 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
-        const auto count = Ps2RowCount(*page);
+        if (*page == Ps2Page::Controls && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_pad_port = 1 + (game_options.ps2_pad_port - 1 +
+                ((actions & PreviousManagerTab) ? 7 : 1)) % 8;
+            game_options.ps2_graphics_row = 0;
+            dirty = true;
+            return;
+        }
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
         if (row >= count) row = 0;
@@ -494,7 +501,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row);
+            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port);
             if (Ps2Rows[index].type == Ps2Value::File)
                 CyclePs2File(next,index,*page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files,(actions & Left) != 0);
             else CyclePs2Setting(next,index,(actions & Left) != 0);

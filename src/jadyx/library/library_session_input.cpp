@@ -341,7 +341,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             dirty = true;
         } else if (target.hit == LibraryHit::ManagerRow) {
             if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2)[game_options.selected]);
-                page && target.index < Ps2RowCount(*page)) {
+                page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port)) {
                 game_options.ps2_graphics_row = target.index; actions |= Play;
             } else if (game_options.page == GameOption::Mods && mod_session) {
                 const auto count = mods_page.tab == Mods::ModsTab::Installed ?
