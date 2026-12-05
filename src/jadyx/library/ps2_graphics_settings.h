@@ -12,7 +12,8 @@ namespace Jadyx {
 // Only native settings confirmed in the pinned XBSX2 source are exposed here.
 // -1 means leave the engine value untouched (Resolution uses legacy sentinel 0).
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
-enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding };
+enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
+    TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -28,6 +29,31 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","NoInterlace",L"No-interlace patches",L"Patches sem entrelaçamento",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","TextureFilter",L"Texture filtering",L"Filtragem de texturas",Ps2Value::TextureFilter,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","PresentFilter",L"Display filtering",L"Filtragem de tela",Ps2Value::PresentFilter,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Deinterlace",L"Deinterlacing",L"Desentrelaçamento",Ps2Value::Deinterlace,0,9,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Dither",L"Dithering",L"Pontilhamento",Ps2Value::Dither,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","BlendAccuracy",L"Blending accuracy",L"Precisão de blending",Ps2Value::BlendAccuracy,0,5,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","TexturePreload",L"Texture preloading",L"Pré-carregamento de texturas",Ps2Value::TexturePreload,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CAS",L"Contrast adaptive sharpening",L"Nitidez adaptativa CAS",Ps2Value::CAS,0,2,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","CASSharpness",L"CAS sharpness",L"Intensidade CAS",Ps2Value::Percent,0,100,5},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Anisotropy",L"Anisotropic filtering",L"Filtragem anisotrópica",Ps2Value::Anisotropy,0,4,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","IntegerScale",L"Integer scaling",L"Escala inteira",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DisableInterlaceOffset",L"Disable interlace offset",L"Desativar deslocamento entrelaçado",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ScreenOffsets",L"Screen offsets",L"Deslocamentos de tela",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Overscan",L"Show overscan",L"Mostrar overscan",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","FXAA",L"FXAA",L"FXAA",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","HardwareMipmaps",L"Hardware mipmapping",L"Mipmapping por hardware",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","AA1",L"Edge anti-aliasing (AA1)",L"Antisserrilhamento de bordas (AA1)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","AccurateAlpha",L"Accurate alpha test",L"Teste alfa preciso",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","SkipDuplicate",L"Skip duplicate frames",L"Pular quadros duplicados",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowFPS",L"Show FPS",L"Mostrar FPS",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowSpeed",L"Show emulation speed",L"Mostrar velocidade",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowVPS",L"Show VPS",L"Mostrar VPS",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowResolution",L"Show internal resolution",L"Mostrar resolução interna",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowCPU",L"Show CPU usage",L"Mostrar uso de CPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowGPU",L"Show GPU usage",L"Mostrar uso de GPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","ShowIndicators",L"Show status indicators",L"Mostrar indicadores de estado",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Audio,"Audio","Volume",L"Normal volume",L"Volume normal",Ps2Value::Percent,0,200,10},
     Ps2Row{Ps2Page::Audio,"Audio","FastVolume",L"Fast-forward volume",L"Volume em avanço rápido",Ps2Value::Percent,0,200,10},
     Ps2Row{Ps2Page::Audio,"Audio","Mute",L"Mute all sound",L"Silenciar áudio",Ps2Value::Toggle,0,1,1},
@@ -173,6 +199,46 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Binding: {
         constexpr std::array names{L"A",L"B",L"X",L"Y",L"LB",L"RB",L"LT",L"RT",L"LS",L"RS",L"View",L"Menu",L"D-pad ↑",L"D-pad ↓",L"D-pad ←",L"D-pad →",L"LS ↑",L"LS ↓",L"LS ←",L"LS →",L"RS ↑",L"RS ↓",L"RS ←",L"RS →"};
         return names[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::TextureFilter: {
+        constexpr std::array en{L"Nearest",L"Forced bilinear",L"PS2",L"Forced except sprites"};
+        constexpr std::array br{L"Vizinho mais próximo",L"Bilinear forçado",L"PS2",L"Forçado exceto sprites"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::PresentFilter: {
+        constexpr std::array en{L"Off",L"Smooth bilinear",L"Sharp bilinear"};
+        constexpr std::array br{L"Desativado",L"Bilinear suave",L"Bilinear nítido"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::Deinterlace: {
+        constexpr std::array en{L"Auto",L"None",L"Weave TFF",L"Weave BFF",L"Bob TFF",L"Bob BFF",L"Blend TFF",L"Blend BFF",L"Adaptive TFF",L"Adaptive BFF"};
+        constexpr std::array br{L"Automático",L"Nenhum",L"Weave TFF",L"Weave BFF",L"Bob TFF",L"Bob BFF",L"Blend TFF",L"Blend BFF",L"Adaptativo TFF",L"Adaptativo BFF"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::Dither: {
+        constexpr std::array en{L"Off",L"Scaled",L"Unscaled",L"Force 32-bit"};
+        constexpr std::array br{L"Desativado",L"Com escala",L"Sem escala",L"Forçar 32 bits"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::BlendAccuracy: {
+        constexpr std::array en{L"Minimum",L"Basic",L"Medium",L"High",L"Full",L"Maximum"};
+        constexpr std::array br{L"Mínima",L"Básica",L"Média",L"Alta",L"Completa",L"Máxima"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::TexturePreload: {
+        constexpr std::array en{L"None",L"Partial",L"Full"};
+        constexpr std::array br{L"Nenhum",L"Parcial",L"Completo"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::CAS: {
+        constexpr std::array en{L"Off",L"Sharpen",L"Sharpen and resize"};
+        constexpr std::array br{L"Desativado",L"Nitidez",L"Nitidez e redimensionar"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::Anisotropy: {
+        constexpr std::array en{L"Off",L"2x",L"4x",L"8x",L"16x"};
+        constexpr std::array br{L"Desativado",L"2x",L"4x",L"8x",L"16x"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::Aspect: {
         constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch"};
