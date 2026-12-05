@@ -13,7 +13,8 @@ namespace Jadyx {
 // -1 means leave the engine value untouched (Resolution uses legacy sentinel 0).
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
-    TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy };
+    TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
+    AudioSync, AudioExpansion, EERate, EESkip, Speed };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -59,6 +60,9 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::Audio,"Audio","Mute",L"Mute all sound",L"Silenciar áudio",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Audio,"Audio","Buffer",L"Audio buffer",L"Buffer de áudio",Ps2Value::Milliseconds,10,500,10},
     Ps2Row{Ps2Page::Audio,"Audio","MinimalLatency",L"Minimal output latency",L"Latência mínima",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","OutputLatency",L"Output latency",L"Latência de saída",Ps2Value::Milliseconds,1,500,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Sync",L"Audio synchronization",L"Sincronização de áudio",Ps2Value::AudioSync,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Expansion",L"Audio expansion",L"Expansão de áudio",Ps2Value::AudioExpansion,0,5,1},
     Ps2Row{Ps2Page::Controls,"Controls","EnhancedSDL",L"Enhanced SDL controller mode",L"Modo SDL aprimorado",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Controls,"Controls","SDLPlayerLED",L"DualSense player LED",L"LED de jogador DualSense",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Controls,"Controls","Deadzone",L"Player 1 stick deadzone",L"Zona morta do controle 1",Ps2Value::Percent,0,50,5},
@@ -94,6 +98,13 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::System,"System","GameFixes",L"Automatic game fixes",L"Correções automáticas",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","Cheats",L"Enable cheats",L"Ativar cheats",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","Patches",L"Enable patches",L"Ativar patches",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","EECycleRate",L"EE cycle rate",L"Clock do Emotion Engine",Ps2Value::EERate,0,6,1},
+    Ps2Row{Ps2Page::System,"System","EECycleSkip",L"EE cycle skipping",L"Salto de ciclos EE",Ps2Value::EESkip,0,3,1},
+    Ps2Row{Ps2Page::System,"System","MTVU",L"Multithreaded VU1",L"VU1 multithread (MTVU)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","FastCDVD",L"Fast disc access",L"Acesso rápido ao disco",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","NormalSpeed",L"Normal emulation speed",L"Velocidade normal",Ps2Value::Speed,0,15,1},
+    Ps2Row{Ps2Page::System,"System","FastSpeed",L"Fast-forward speed",L"Velocidade do avanço rápido",Ps2Value::Speed,0,15,1},
+    Ps2Row{Ps2Page::System,"System","SlowSpeed",L"Slow-motion speed",L"Velocidade da câmera lenta",Ps2Value::Speed,0,15,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card1File",L"Slot 1 file (internal)",L"Arquivo do slot 1 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card2File",L"Slot 2 file (internal)",L"Arquivo do slot 2 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
@@ -238,6 +249,31 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Anisotropy: {
         constexpr std::array en{L"Off",L"2x",L"4x",L"8x",L"16x"};
         constexpr std::array br{L"Desativado",L"2x",L"4x",L"8x",L"16x"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::AudioSync: {
+        constexpr std::array en{L"Disabled",L"Time stretch"};
+        constexpr std::array br{L"Desativado",L"Time stretch"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::AudioExpansion: {
+        constexpr std::array en{L"Stereo",L"Stereo + LFE",L"Quadraphonic",L"Quad + LFE",L"5.1 surround",L"7.1 surround"};
+        constexpr std::array br{L"Estéreo",L"Estéreo + LFE",L"Quadrifônico",L"Quad + LFE",L"Surround 5.1",L"Surround 7.1"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::EERate: {
+        constexpr std::array en{L"50%",L"60%",L"75%",L"100%",L"130%",L"180%",L"300%"};
+        constexpr std::array br{L"50%",L"60%",L"75%",L"100%",L"130%",L"180%",L"300%"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::EESkip: {
+        constexpr std::array en{L"Normal",L"Mild",L"Moderate",L"Maximum"};
+        constexpr std::array br{L"Normal",L"Leve",L"Moderado",L"Máximo"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::Speed: {
+        constexpr std::array en{L"5%",L"10%",L"25%",L"50%",L"75%",L"90%",L"100%",L"110%",L"120%",L"150%",L"175%",L"200%",L"300%",L"400%",L"500%",L"1000%"};
+        constexpr std::array br{L"5%",L"10%",L"25%",L"50%",L"75%",L"90%",L"100%",L"110%",L"120%",L"150%",L"175%",L"200%",L"300%",L"400%",L"500%",L"1000%"};
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::Aspect: {
