@@ -26,7 +26,8 @@ struct Ps2Row {
     unsigned pad{}; // 0 = shared, otherwise native Pad1..Pad8
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
-inline constexpr std::array Ps2Rows{
+// Explicit element type avoids a deduction-guide pack with over a thousand rows.
+inline constexpr std::array<Ps2Row, 1237> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
