@@ -7,6 +7,12 @@ namespace Jadyx {
 using I18n::Tr;
 
 namespace {
+std::filesystem::path Gow3GraphicsPath() {
+    const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
+    // Isolated engine user directory; the embedded launch adapter must use this
+    // same directory for --user, as the original loader uses user/graphics.cfg.
+    return std::filesystem::path{folder.Path().c_str()} / L"gow3" / L"user" / L"graphics.cfg";
+}
 std::filesystem::path Ps2GraphicsPath() {
     const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
     return std::filesystem::path{folder.Path().c_str()} / L"jadyx-ps2.ini";
@@ -30,6 +36,17 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.foreign = foreign;
         options_notice.clear();
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
+        game_options.gow3 = scan.entries[selected].platform == GamePlatform::NativePort;
+        if (game_options.gow3) {
+            try {
+                const auto path = Gow3GraphicsPath();
+                if (const auto data = ReadWholeFile(path)) {
+                    game_options.gow3_graphics = ParseGow3Graphics(*data);
+                } else if (std::filesystem::exists(path)) {
+                    Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed);
+                }
+            } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
+        }
         if (game_options.ps2) {
             try {
                 const auto path = Ps2GraphicsPath();
@@ -63,8 +80,8 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (actions & (PreviousTab | NextTab)) {
         if (can_switch && !manager_modal) {
             requested_game_option = actions & PreviousTab ?
-                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2).size() - 1) % GameOptions(game_options.foreign, game_options.ps2).size() :
-                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() :
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
             dirty = true;
         }
         actions &= ~(PreviousTab | NextTab);
@@ -79,9 +96,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         else {
             if (actions) dirty = true;
             if (actions & (Left | PreviousTab)) requested_game_option =
-                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2).size() - 1) % GameOptions(game_options.foreign, game_options.ps2).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
             if (actions & (Right | NextTab)) requested_game_option =
-                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2).size();
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
             if (actions & (Down | Play)) EnterGameOptionsPane(game_options, has_manager_tabs);
             actions &= ~(Left | Right | PreviousTab | NextTab | Up | Down | Play);
         }
@@ -132,7 +149,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     else if (game_options.page == GameOption::Mods && mod_session) HandleModsPane(now);
     else if (game_options.page == GameOption::Cheats && cheat_session && (actions || requested_manager_tab))
         HandleCheatsPane(now);
-    else if (actions && GameOptions(game_options.foreign, game_options.ps2)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
+    else if (actions && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
     else if (actions) HandlePlainOption(now);
     actions = 0;
 }
@@ -140,9 +157,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
 void LibrarySession::ActivateGameOption(TimePoint now) {
     game_options.activate = false;
     dirty = true; // The title may arrive with no input: nothing else redraws the pane.
-    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign, game_options.ps2)[game_options.selected]) ?
-        std::optional{GameOptions(game_options.foreign, game_options.ps2)[game_options.selected]} : std::nullopt;
-    if (GameOptions(game_options.foreign, game_options.ps2)[game_options.selected] == GameOption::Graphics) {
+    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]) ?
+        std::optional{GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]} : std::nullopt;
+    if (GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Graphics) {
         const auto& game = scan.entries[game_options.game];
         game_graphics_id = game.program_id;
         game_graphics = game.program_id ? LoadGameGraphics(game.program_id) : GameGraphics{};
@@ -443,7 +460,30 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & bit) HandleGameOptionsInput(game_options, input);
     };
 
-    const auto option = GameOptions(game_options.foreign, game_options.ps2)[game_options.selected];
+    const auto option = GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected];
+    if (option == GameOption::Gow3Graphics) {
+        if (actions & Quit) { game_options.open = false; dirty = true; return; }
+        auto& row = game_options.gow3_graphics_row;
+        if (actions & Up) row = (row + 3) % 4;
+        if (actions & Down) row = (row + 1) % 4;
+        if (actions & (Play | Left | Right)) {
+            auto next = game_options.gow3_graphics;
+            const std::size_t count = row == 0 ? Gow3Resolutions.size() : 2;
+            next.choices[row] = (next.choices[row] + (actions & Left ? count-1 : 1)) % count;
+            bool saved = false;
+            try {
+                const auto path = Gow3GraphicsPath();
+                const auto original = ReadWholeFile(path);
+                // Never replace an existing unreadable configuration with defaults.
+                if (original || !std::filesystem::exists(path))
+                    saved = WriteFileAtomically(path, UpdateGow3Graphics(original.value_or(""), next));
+            } catch (...) {}
+            if (saved) game_options.gow3_graphics = next;
+            Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
+        }
+        dirty = true;
+        return;
+    }
     if (option == GameOption::Ps2Graphics) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
         if (actions & (Up | Down)) game_options.ps2_graphics_row = 1 - game_options.ps2_graphics_row;
