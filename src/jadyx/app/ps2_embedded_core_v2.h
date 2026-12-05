@@ -81,6 +81,8 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot)
 // Same pending/result protocol. Caller supplies a user-selected native path;
 // the engine verifies accessibility and disc format, then uses ChangeDisc.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_disc_v2(const wchar_t* absolute_disc_path);
+// Set the explicit exit preference while paused; request_exit still performs shutdown.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_exit_save_v2(int save_state);
 #ifdef __cplusplus
 }
 #endif

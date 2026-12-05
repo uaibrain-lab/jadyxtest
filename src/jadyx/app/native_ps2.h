@@ -94,7 +94,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto menu_overlay = reinterpret_cast<MenuOverlay>(GetProcAddress(module, "uaibrain_ps2_core_menu_overlay_v2"));
     using MenuDisc = int (*)(const wchar_t*);
     const auto menu_disc = reinterpret_cast<MenuDisc>(GetProcAddress(module, "uaibrain_ps2_core_menu_disc_v2"));
-    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc;
+    using MenuExitSave = int (*)(int);
+    const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
+    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc && menu_exit_save;
     if (!menu_available) WriteDiag("PS2: optional menu extension missing; legacy exit chord");
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
@@ -333,7 +335,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 5 : 1)) % 6;
+                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 6 : 1)) % 7;
                             confirm = false; notice = 0; refresh_menu();
                         } else if ((selected == 1 || selected == 2) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -346,7 +348,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             else if (selected == 2) submit(UAIBRAIN_PS2_MENU_LOAD_SLOT);
                             else if (selected == 3) submit(UAIBRAIN_PS2_MENU_RESET);
                             else if (selected == 4) pick_disc();
-                            else { confirm = false; exit_chord = true; }
+                            else {
+                                confirm = false;
+                                if (menu_exit_save(selected == 5 ? 1 : 0)) exit_chord = true;
+                                else { notice = 3; refresh_menu(); }
+                            }
                         }
                     }
                 }
