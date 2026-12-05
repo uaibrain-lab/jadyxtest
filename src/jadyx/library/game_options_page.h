@@ -135,6 +135,8 @@ struct GameOptionsPage {
     unsigned ps2_pad_port{1};
     unsigned ps2_macro_bank{};
     unsigned ps2_card_create_type{};
+    unsigned ps2_hdd_create_type{};
+    bool ps2_storage_busy{};
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {

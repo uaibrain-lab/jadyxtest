@@ -343,6 +343,7 @@ private:
     std::optional<LibraryTab> pressed_tab; // A tab the pointer chose.
     winrt::Windows::Foundation::IAsyncOperation<StorageFolder> picker{nullptr};
     std::future<std::string> validation;
+    std::future<bool> ps2_storage_task;
     std::jthread validation_worker;
     std::string selected_path;
     bool resize = false, window_closed = false;

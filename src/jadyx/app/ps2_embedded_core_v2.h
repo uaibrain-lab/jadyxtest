@@ -85,6 +85,8 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_disc_v2(const wchar_t* absolu
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_exit_save_v2(int save_state);
 // Library-only native card creation: kinds 0..5 (8/16/32/64MB, PS1, folder).
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_card_v2(const wchar_t* filename, int kind);
+// Library-only sparse image creation. Refuses non-sparse filesystems and overwrites.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_hdd_v2(const wchar_t* filename, unsigned gib);
 #ifdef __cplusplus
 }
 #endif

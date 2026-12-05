@@ -28,6 +28,24 @@ bool CreateNativePs2Card(unsigned kind) {
         return create(name.c_str(), static_cast<int>(kind)) != 0;
     } catch (...) { return false; }
 }
+bool CreateNativePs2Hdd(unsigned kind) {
+    constexpr std::array sizes{40u,80u,120u,250u,500u,1000u};
+    if (kind >= sizes.size()) return false;
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using CreateHdd = int (*)(const wchar_t*, unsigned);
+        const auto create = reinterpret_cast<CreateHdd>(GetProcAddress(module, "uaibrain_ps2_core_create_hdd_v2"));
+        if (!create) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-HDD-" + std::to_wstring(stamp) + L".raw";
+        return create(name.c_str(), sizes[kind]) != 0;
+    } catch (...) { return false; }
+}
 std::vector<std::string> Ps2LocalFiles(bool bios) {
     const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
     std::vector<std::string> result;
@@ -109,6 +127,22 @@ void LibrarySession::OpenGameOptions(bool on_game) {
 }
 
 void LibrarySession::HandleGameOptions(TimePoint now) {
+    if (ps2_storage_task.valid()) {
+        actions = 0;
+        requested_game_option.reset();
+        if (ps2_storage_task.wait_for(std::chrono::milliseconds{0}) != std::future_status::ready)
+            return;
+        bool ok = false;
+        try { ok = ps2_storage_task.get(); } catch (...) {}
+        game_options.ps2_storage_busy = false;
+        if (ok) {
+            game_options.ps2_card_files = Ps2LocalFiles(false);
+            game_options.ps2_hdd_files = Ps2ImageFiles(false);
+        }
+        Notify(now, ok ? T::SettingsSaved : T::SystemSaveFailed);
+        dirty = true;
+        return;
+    }
     const bool mods_active = game_options.page == GameOption::Mods && mod_session;
     const bool cheats_active = game_options.page == GameOption::Cheats && cheat_session;
     const bool can_switch = !configuration.open && !picker && (!content_session || !content_session->Busy()) &&
@@ -552,9 +586,28 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 if (actions & (Left | Right)) {
                     game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
                 } else if (actions & Play) {
-                    const bool created = CreateNativePs2Card(game_options.ps2_card_create_type);
-                    if (created) game_options.ps2_card_files = Ps2LocalFiles(false);
-                    Notify(now, created ? T::SettingsSaved : T::SystemSaveFailed);
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [kind = game_options.ps2_card_create_type] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return CreateNativePs2Card(kind);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::CreateHdd) {
+                if (actions & (Left | Right)) {
+                    game_options.ps2_hdd_create_type = (game_options.ps2_hdd_create_type + ((actions & Left) ? 5 : 1)) % 6;
+                } else if (actions & Play) {
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [kind = game_options.ps2_hdd_create_type] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return CreateNativePs2Hdd(kind);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
                 }
                 dirty = true;
                 return;

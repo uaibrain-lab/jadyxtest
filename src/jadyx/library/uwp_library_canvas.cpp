@@ -3091,6 +3091,7 @@ private:
                     scope_label += L"  ·  LT/RT: ";
                     scope_label += ports[view.page.ps2_pad_port-1];
                 }
+                if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
                 Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
@@ -3118,6 +3119,7 @@ private:
                     }
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
                     else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
+                    else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
                     else if (!view.page.ps2_settings_loaded) value = L"—";
                     Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
                          Palette::Text, 1, TextAlign::Center);
