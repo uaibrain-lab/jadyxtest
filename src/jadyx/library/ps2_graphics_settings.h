@@ -1362,16 +1362,18 @@ inline constexpr std::array<Ps2Row, 1333> Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","CompressionLevel",L"Compression level",L"Nível de compressão",Ps2Value::CompressionLevel,0,3,1},
     Ps2Row{Ps2Page::Saves,"Saves","FolderCardFilter",L"Folder card filtering",L"Filtro de memory card em pasta",Ps2Value::Toggle,0,1,1},
 };
-inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigned macro) {
+inline constexpr std::array<std::string_view,5> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements"};
+inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigned macro, unsigned system_bank = 0) {
     return row.page == page && (row.pad == 0 || row.pad == pad) &&
-        (page != Ps2Page::Controls || row.type == Ps2Value::MacroBank || row.macro == macro);
+        (page != Ps2Page::Controls || row.type == Ps2Value::MacroBank || row.macro == macro) &&
+        (page != Ps2Page::System || (system_bank < Ps2SystemBanks.size() && row.section == Ps2SystemBanks[system_bank]));
 }
-inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0) {
-    std::size_t n = 0; for (const auto& row : Ps2Rows) if (Ps2RowVisible(row, page, pad, macro)) ++n; return n;
+inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0) {
+    std::size_t n = 0; for (const auto& row : Ps2Rows) if (Ps2RowVisible(row, page, pad, macro, system_bank)) ++n; return n;
 }
-inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0) {
+inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0) {
     for (std::size_t n = 0; n < Ps2Rows.size(); ++n)
-        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro) && row-- == 0) return n;
+        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro, system_bank) && row-- == 0) return n;
     return Ps2Rows.size();
 }
 inline bool SafePs2Filename(std::string_view name) {

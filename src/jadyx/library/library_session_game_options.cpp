@@ -583,6 +583,12 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
+        if (*page == Ps2Page::System && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? 4 : 1)) % 5;
+            game_options.ps2_graphics_row = 0;
+            dirty = true;
+            return;
+        }
         if (*page == Ps2Page::Controls && (actions & (PreviousManagerTab | NextManagerTab))) {
             game_options.ps2_pad_port = 1 + (game_options.ps2_pad_port - 1 +
                 ((actions & PreviousManagerTab) ? 7 : 1)) % 8;
@@ -590,14 +596,14 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
-        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank);
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
         if (row >= count) row = 0;
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
-            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank)].type;
+            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank)].type;
             if (type == Ps2Value::CreateCard) {
                 if (actions & (Left | Right)) {
                     game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
@@ -659,7 +665,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank);
+            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
             if (Ps2Rows[index].type == Ps2Value::File) {
                 const std::string_view section = Ps2Rows[index].section;
                 const auto& files = section == "Network" ? game_options.ps2_hdd_files :
