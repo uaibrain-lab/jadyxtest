@@ -1229,20 +1229,20 @@ inline constexpr std::array Ps2Rows{
     Ps2Row{Ps2Page::System,"System","EEDivRounding",L"EE division rounding",L"Arredondamento divisão EE",Ps2Value::Rounding,0,3,1},
     Ps2Row{Ps2Page::System,"System","VU0Rounding",L"VU0 rounding",L"Arredondamento VU0",Ps2Value::Rounding,0,3,1},
     Ps2Row{Ps2Page::System,"System","VU1Rounding",L"VU1 rounding",L"Arredondamento VU1",Ps2Value::Rounding,0,3,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","ToggleFrameLimit",L"Hotkey · Frame limiter",L"Atalho · Limite de quadros",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","ToggleTurbo",L"Hotkey · Toggle fast-forward",L"Atalho · Alternar avanço rápido",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","HoldTurbo",L"Hotkey · Hold fast-forward",L"Atalho · Manter avanço rápido",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","ToggleSlowMotion",L"Hotkey · Toggle slow motion",L"Atalho · Alternar câmera lenta",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","IncreaseSpeed",L"Hotkey · Increase speed",L"Atalho · Aumentar velocidade",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","DecreaseSpeed",L"Hotkey · Decrease speed",L"Atalho · Reduzir velocidade",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","PreviousSaveStateSlot",L"Hotkey · Previous state slot",L"Atalho · Slot anterior",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","NextSaveStateSlot",L"Hotkey · Next state slot",L"Atalho · Próximo slot",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot",L"Hotkey · Save state",L"Atalho · Salvar estado",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot",L"Hotkey · Load state",L"Atalho · Carregar estado",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","Mute",L"Hotkey · Mute",L"Atalho · Silenciar",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","IncreaseVolume",L"Hotkey · Increase volume",L"Atalho · Aumentar volume",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,24,1},
-    Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,24,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","ToggleFrameLimit",L"Hotkey · Frame limiter",L"Atalho · Limite de quadros",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","ToggleTurbo",L"Hotkey · Toggle fast-forward",L"Atalho · Alternar avanço rápido",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","HoldTurbo",L"Hotkey · Hold fast-forward",L"Atalho · Manter avanço rápido",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","ToggleSlowMotion",L"Hotkey · Toggle slow motion",L"Atalho · Alternar câmera lenta",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","IncreaseSpeed",L"Hotkey · Increase speed",L"Atalho · Aumentar velocidade",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","DecreaseSpeed",L"Hotkey · Decrease speed",L"Atalho · Reduzir velocidade",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","PreviousSaveStateSlot",L"Hotkey · Previous state slot",L"Atalho · Slot anterior",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","NextSaveStateSlot",L"Hotkey · Next state slot",L"Atalho · Próximo slot",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot",L"Hotkey · Save state",L"Atalho · Salvar estado",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot",L"Hotkey · Load state",L"Atalho · Carregar estado",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","Mute",L"Hotkey · Mute",L"Atalho · Silenciar",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","IncreaseVolume",L"Hotkey · Increase volume",L"Atalho · Aumentar volume",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card1File",L"Slot 1 file (internal)",L"Arquivo do slot 1 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card2File",L"Slot 2 file (internal)",L"Arquivo do slot 2 (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot1",L"Memory card slot 1",L"Memory card 1",Ps2Value::Toggle,0,1,1},
@@ -1367,9 +1367,13 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::File: return {};
     case Ps2Value::MacroBank: return value == 0 ? (pt ? L"Botões e ajustes" : L"Bindings and settings") : L"Macro " + std::to_wstring(value);
     case Ps2Value::Frames: return value == 0 ? (pt ? L"Desativado" : L"Off") : std::to_wstring(value) + (pt ? L" quadros" : L" frames");
-    case Ps2Value::Hotkey:
+    case Ps2Value::Hotkey: {
         if (value == 0) return pt ? L"Desativado" : L"Off";
-        return std::wstring{value <= 12 ? L"Ctrl + F" : L"Shift + F"} + std::to_wstring((value-1)%12+1);
+        if (value <= 24)
+            return std::wstring{value <= 12 ? L"Ctrl + F" : L"Shift + F"} + std::to_wstring((value-1)%12+1);
+        constexpr std::array buttons{L"A",L"B",L"X",L"Y",L"LB",L"RB",L"LS",L"RS",L"D-pad ↑",L"D-pad ↓",L"D-pad ←",L"D-pad →"};
+        return std::wstring{L"View + "} + buttons[static_cast<std::size_t>(value-25)];
+    }
     case Ps2Value::MacroTarget: {
         constexpr std::array names{L"Cross",L"Circle",L"Square",L"Triangle",L"L1",L"R1",L"L2",L"R2",L"L3",L"R3",L"Select",L"Start",L"Up",L"Down",L"Left",L"Right",L"L stick ↑",L"L stick ↓",L"L stick ←",L"L stick →",L"R stick ↑",L"R stick ↓",L"R stick ←",L"R stick →"};
         return value == 24 ? (pt ? L"Nenhum" : L"None") : names[static_cast<std::size_t>(value)];
