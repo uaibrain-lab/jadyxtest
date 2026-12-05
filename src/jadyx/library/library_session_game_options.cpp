@@ -30,6 +30,25 @@ std::vector<std::string> Ps2LocalFiles(bool bios) {
     std::sort(result.begin(),result.end());
     return result;
 }
+std::vector<std::string> Ps2ImageFiles(bool usb) {
+    const auto dir = usb ? Ps2LocalRoot() / L"usb-images" : Ps2LocalRoot();
+    std::vector<std::string> result;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        if (!it->is_regular_file(entry_ec) || entry_ec) continue;
+        auto ext = it->path().extension().wstring();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
+        if (ext != L".raw" && (!usb || (ext != L".img" && ext != L".bin"))) continue;
+        auto size = it->file_size(entry_ec);
+        if (entry_ec || size == 0 || (!usb && size % 512 != 0)) continue;
+        const auto encoded = it->path().filename().u8string();
+        const std::string filename(encoded.begin(),encoded.end());
+        if (SafePs2Filename(filename)) result.push_back(filename);
+    }
+    std::sort(result.begin(),result.end());
+    return result;
+}
 }
 
 void LibrarySession::Notify(TimePoint now, T text) {
@@ -57,6 +76,8 @@ void LibrarySession::OpenGameOptions(bool on_game) {
                 game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
                 game_options.ps2_bios_files = Ps2LocalFiles(true);
                 game_options.ps2_card_files = Ps2LocalFiles(false);
+                game_options.ps2_hdd_files = Ps2ImageFiles(false);
+                game_options.ps2_usb_files = Ps2ImageFiles(true);
                 game_options.ps2_settings_loaded = true;
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
@@ -477,9 +498,13 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 auto next = ReadPs2Settings(settings_path(per_game));
                 auto bios = Ps2LocalFiles(true);
                 auto cards = Ps2LocalFiles(false);
+                auto hdd = Ps2ImageFiles(false);
+                auto usb = Ps2ImageFiles(true);
                 game_options.ps2_graphics = std::move(next);
                 game_options.ps2_bios_files = std::move(bios);
                 game_options.ps2_card_files = std::move(cards);
+                game_options.ps2_hdd_files = std::move(hdd);
+                game_options.ps2_usb_files = std::move(usb);
                 game_options.ps2_per_game = per_game;
                 game_options.ps2_settings_loaded = true;
                 game_options.ps2_graphics_row = 0;
@@ -515,8 +540,13 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             }
             auto next = game_options.ps2_graphics;
             const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank);
-            if (Ps2Rows[index].type == Ps2Value::File)
-                CyclePs2File(next,index,*page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files,(actions & Left) != 0);
+            if (Ps2Rows[index].type == Ps2Value::File) {
+                const std::string_view section = Ps2Rows[index].section;
+                const auto& files = section == "Network" ? game_options.ps2_hdd_files :
+                    section == "USB" ? game_options.ps2_usb_files :
+                    *page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files;
+                CyclePs2File(next,index,files,(actions & Left) != 0);
+            }
             else CyclePs2Setting(next,index,(actions & Left) != 0);
             bool saved = false;
             try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}

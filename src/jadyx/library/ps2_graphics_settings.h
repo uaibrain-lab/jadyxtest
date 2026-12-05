@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1237> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1248> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -1230,6 +1230,17 @@ inline constexpr std::array<Ps2Row, 1237> Ps2Rows{
     Ps2Row{Ps2Page::System,"System","EEDivRounding",L"EE division rounding",L"Arredondamento divisão EE",Ps2Value::Rounding,0,3,1},
     Ps2Row{Ps2Page::System,"System","VU0Rounding",L"VU0 rounding",L"Arredondamento VU0",Ps2Value::Rounding,0,3,1},
     Ps2Row{Ps2Page::System,"System","VU1Rounding",L"VU1 rounding",L"Arredondamento VU1",Ps2Value::Rounding,0,3,1},
+    Ps2Row{Ps2Page::System,"Network","Enabled",L"Network adapter (Sockets / Auto)",L"Adaptador de rede (Sockets / Auto)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Network","LogDHCP",L"Log DHCP",L"Registrar DHCP",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Network","LogDNS",L"Log DNS",L"Registrar DNS",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Network","HddEnabled",L"Internal HDD",L"HDD interno",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"Network","HddFile",L"Internal HDD image (.raw)",L"Imagem HDD interno (.raw)",Ps2Value::File,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1Type",L"USB 1 · device",L"USB 1 · dispositivo",Ps2Value::UsbDevice,0,18,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1Subtype",L"USB 1 · subtype index",L"USB 1 · índice do subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1Image",L"USB 1 · disk image",L"USB 1 · imagem de disco",Ps2Value::File,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2Type",L"USB 2 · device",L"USB 2 · dispositivo",Ps2Value::UsbDevice,0,18,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2Subtype",L"USB 2 · subtype index",L"USB 2 · índice do subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2Image",L"USB 2 · disk image",L"USB 2 · imagem de disco",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleFrameLimit",L"Hotkey · Frame limiter",L"Atalho · Limite de quadros",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleTurbo",L"Hotkey · Toggle fast-forward",L"Atalho · Alternar avanço rápido",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","HoldTurbo",L"Hotkey · Hold fast-forward",L"Atalho · Manter avanço rápido",Ps2Value::Hotkey,0,36,1},
@@ -1367,6 +1378,12 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
     case Ps2Value::File: return {};
     case Ps2Value::MacroBank: return value == 0 ? (pt ? L"Botões e ajustes" : L"Bindings and settings") : L"Macro " + std::to_wstring(value);
+    case Ps2Value::UsbDevice: {
+        constexpr std::array en{L"Not connected",L"Wheel / gamepad",L"Mass storage",L"Microphone",L"Logitech headset",L"Keyboard",L"Mouse",L"Rock Band drums",L"Buzz controllers",L"EyeToy",L"Trance vibrator",L"Sega microphone",L"Printer",L"Keyboardmania",L"GunCon 2",L"DJ turntable",L"Gametrak",L"RealPlay",L"Train controller"};
+        constexpr std::array br{L"Desconectado",L"Volante / controle",L"Armazenamento",L"Microfone",L"Headset Logitech",L"Teclado",L"Mouse",L"Bateria Rock Band",L"Controles Buzz",L"EyeToy",L"Trance vibrator",L"Microfone Sega",L"Impressora",L"Keyboardmania",L"GunCon 2",L"DJ turntable",L"Gametrak",L"RealPlay",L"Controle de trem"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::UsbSubtype: return std::to_wstring(value);
     case Ps2Value::Frames: return value == 0 ? (pt ? L"Desativado" : L"Off") : std::to_wstring(value) + (pt ? L" quadros" : L" frames");
     case Ps2Value::Hotkey: {
         if (value == 0) return pt ? L"Desativado" : L"Off";

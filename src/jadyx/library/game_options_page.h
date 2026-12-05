@@ -130,6 +130,7 @@ struct GameOptionsPage {
     bool ps2_settings_loaded{}; ///< Do not persist defaults after a failed read.
     std::vector<std::string> ps2_bios_files;
     std::vector<std::string> ps2_card_files;
+    std::vector<std::string> ps2_hdd_files, ps2_usb_files;
     std::size_t ps2_graphics_row{};
     unsigned ps2_pad_port{1};
     unsigned ps2_macro_bank{};

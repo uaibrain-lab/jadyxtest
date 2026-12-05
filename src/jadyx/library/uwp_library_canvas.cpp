@@ -3105,10 +3105,15 @@ private:
                     if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
                         value = pt ? L"Seguir global" : L"Follow global";
                     if (row.type == Ps2Value::File) {
-                        const auto& files = *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
+                        const std::string_view section = row.section;
+                        const auto& files = section == "Network" ? view.page.ps2_hdd_files :
+                            section == "USB" ? view.page.ps2_usb_files :
+                            *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
                         if (!settings.files[k].empty()) {
                             try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
-                        } else value = files.empty() ? (pt ? L"Importar pelo Portal" : L"Import via Portal") :
+                        } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : L"No .raw image") :
+                            section == "USB" ? (pt ? L"Sem imagem USB" : L"No USB image") :
+                            (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
                             view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
