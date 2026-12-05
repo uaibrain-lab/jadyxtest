@@ -39,17 +39,21 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             notice=Tr(T::NetworkBusy); actions=0; dirty=true;
         } else {
         game_options = {true, selected};
+        options_notice.clear();
         game_options.foreign = foreign;
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         if (game_options.ps2) {
+            // These are options for the selected game, not the global console.
+            // Keep the raw overrides (unset values inherit at boot).
+            game_options.ps2_per_game = true;
             try {
-                game_options.ps2_graphics = ReadPs2Settings(Ps2GlobalSettingsPath());
+                game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
                 game_options.ps2_bios_files = Ps2LocalFiles(true);
                 game_options.ps2_card_files = Ps2LocalFiles(false);
+                game_options.ps2_settings_loaded = true;
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
         requested_game_option = 0;
-        options_notice.clear();
         actions = 0;
         dirty = true;
         }
@@ -456,10 +460,20 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             Ps2GameSettingsPath(scan.entries[game_options.game].launch_path) : Ps2GlobalSettingsPath(); };
         if (actions & (Refresh | Pin)) {
             try {
-                const bool per_game = !game_options.ps2_per_game;
-                game_options.ps2_graphics = ReadPs2Settings(settings_path(per_game));
+                // Retry the current profile after a failed initial read.
+                // Otherwise switch scope, committing the new view only on success.
+                const bool per_game = game_options.ps2_settings_loaded ?
+                    !game_options.ps2_per_game : game_options.ps2_per_game;
+                auto next = ReadPs2Settings(settings_path(per_game));
+                auto bios = Ps2LocalFiles(true);
+                auto cards = Ps2LocalFiles(false);
+                game_options.ps2_graphics = std::move(next);
+                game_options.ps2_bios_files = std::move(bios);
+                game_options.ps2_card_files = std::move(cards);
                 game_options.ps2_per_game = per_game;
+                game_options.ps2_settings_loaded = true;
                 game_options.ps2_graphics_row = 0;
+                options_notice.clear();
             } catch (...) { Notify(now, T::SystemSaveFailed); }
             dirty = true;
             return;
@@ -471,6 +485,11 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
+            if (!game_options.ps2_settings_loaded) {
+                Notify(now, T::SystemSaveFailed);
+                dirty = true;
+                return;
+            }
             auto next = game_options.ps2_graphics;
             const auto index = Ps2RowIndex(*page, row);
             if (Ps2Rows[index].type == Ps2Value::File)

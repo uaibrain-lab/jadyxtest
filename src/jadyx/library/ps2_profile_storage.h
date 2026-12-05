@@ -5,6 +5,9 @@
 #include <openssl/sha.h>
 #include <winrt/Windows.Storage.h>
 #include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <system_error>
 #include <string_view>
 
 namespace Jadyx {
@@ -24,8 +27,22 @@ inline std::filesystem::path Ps2GameSettingsPath(std::string_view launch_path) {
     return Ps2LocalRoot() / L"jadyx-ps2-profiles" / (name+".ini");
 }
 inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
-    if (const auto bytes=ReadWholeFile(path)) return ParsePs2Graphics(*bytes);
-    return {};
+    // Missing profiles inherit defaults. An existing but unreadable profile
+    // must never be treated as empty: editing it would overwrite user settings.
+    std::error_code ec;
+    const auto status = std::filesystem::status(path, ec);
+    if (ec == std::errc::no_such_file_or_directory ||
+        (!ec && status.type() == std::filesystem::file_type::not_found)) return {};
+    if (ec || !std::filesystem::is_regular_file(status))
+        throw std::runtime_error("PS2 profile status unavailable");
+    std::ifstream in{path, std::ios::binary};
+    if (!in) throw std::runtime_error("PS2 profile open failed");
+    std::string bytes;
+    char buffer[4096];
+    while (in.read(buffer, sizeof(buffer)) || in.gcount() != 0)
+        bytes.append(buffer, static_cast<std::size_t>(in.gcount()));
+    if (in.bad() || !in.eof()) throw std::runtime_error("PS2 profile read failed");
+    return ParsePs2Graphics(bytes);
 }
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
