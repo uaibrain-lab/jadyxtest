@@ -57,7 +57,9 @@ typedef enum UaiBrainPs2MenuCommandV2 {
  UAIBRAIN_PS2_MENU_PAUSE=1,
  UAIBRAIN_PS2_MENU_RESUME=2,
  UAIBRAIN_PS2_MENU_SAVE_SLOT=3,
- UAIBRAIN_PS2_MENU_LOAD_SLOT=4
+ UAIBRAIN_PS2_MENU_LOAD_SLOT=4,
+ UAIBRAIN_PS2_MENU_RESET=5,
+ UAIBRAIN_PS2_MENU_CHANGE_DISC=6 // use menu_disc_v2, not menu_submit_v2
 } UaiBrainPs2MenuCommandV2;
 typedef enum UaiBrainPs2MenuResultV2 {
  UAIBRAIN_PS2_MENU_IDLE=0,
@@ -76,6 +78,9 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing);
 // 11..12 language (0 English,1 Portuguese,2 Spanish). Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
+// Same pending/result protocol. Caller supplies a user-selected native path;
+// the engine verifies accessibility and disc format, then uses ChangeDisc.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_disc_v2(const wchar_t* absolute_disc_path);
 #ifdef __cplusplus
 }
 #endif

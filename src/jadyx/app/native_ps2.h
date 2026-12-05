@@ -10,6 +10,8 @@
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Pickers.h>
+#include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.Gaming.Input.h>
 #include "jadyx/app/boot_session.h"
@@ -90,7 +92,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto menu_result = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_result_v2"));
     const auto menu_paused = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_paused_v2"));
     const auto menu_overlay = reinterpret_cast<MenuOverlay>(GetProcAddress(module, "uaibrain_ps2_core_menu_overlay_v2"));
-    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay;
+    using MenuDisc = int (*)(const wchar_t*);
+    const auto menu_disc = reinterpret_cast<MenuDisc>(GetProcAddress(module, "uaibrain_ps2_core_menu_disc_v2"));
+    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc;
     if (!menu_available) WriteDiag("PS2: optional menu extension missing; legacy exit chord");
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
@@ -149,6 +153,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             Gamepad menu_owner{nullptr};
             bool menu_open = false;
             bool confirm = false;
+            using DiscPickerOperation = winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Storage::StorageFile>;
+            DiscPickerOperation disc_picker{nullptr};
             int pending = 0, selected = 0, slot = 1, notice = 0;
             const auto language_tag = I18n::CurrentUiLanguage().tag;
             const uint32_t language = language_tag.starts_with(L"pt") ? 1u :
@@ -169,6 +175,18 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     notice = 3;
                     if (command == UAIBRAIN_PS2_MENU_PAUSE && menu_paused() != 1) menu_open = false;
                 }
+                refresh_menu();
+            };
+            const auto pick_disc = [&]() {
+                confirm = false;
+                try {
+                    winrt::Windows::Storage::Pickers::FileOpenPicker picker;
+                    picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
+                    for (const auto* ext : {L".iso", L".chd", L".bin", L".img", L".mdf", L".gz", L".cso", L".zso"})
+                        picker.FileTypeFilter().Append(ext);
+                    disc_picker = picker.PickSingleFileAsync();
+                    notice = 1;
+                } catch (...) { notice = 3; WriteDiag("PS2: disc picker unavailable"); }
                 refresh_menu();
             };
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
@@ -201,6 +219,24 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     try { PlaySession history{path, 0}; } catch (...) {}
                 }
                 bool exit_chord = false;
+                if (disc_picker && disc_picker.Status() != winrt::Windows::Foundation::AsyncStatus::Started) {
+                    try {
+                        const auto file = disc_picker.GetResults();
+                        if (file && !window_closed && !exit_requested) {
+                            const auto selected_path = file.Path();
+                            if (!selected_path.empty() && menu_disc(selected_path.c_str())) {
+                                pending = UAIBRAIN_PS2_MENU_CHANGE_DISC;
+                                notice = 1;
+                            } else {
+                                notice = 3;
+                                WriteDiag("PS2: selected disc is not directly accessible or supported");
+                            }
+                        } else notice = 0;
+                    } catch (...) { notice = 3; WriteDiag("PS2: disc selection failed"); }
+                    disc_picker = nullptr;
+                    pads_seen.clear();
+                    refresh_menu();
+                }
                 if (menu_available && pending) {
                     const int outcome = menu_result();
                     if (outcome != UAIBRAIN_PS2_MENU_PENDING) {
@@ -222,7 +258,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     pads_seen.clear();
                     input_focus_lost = false;
                     confirm = false;
-                    if (menu_open && !pending) { notice = 0; refresh_menu(); }
+                    if (menu_open && !pending && !disc_picker) { notice = 0; refresh_menu(); }
                 }
                 if (focused) {
                     const auto pads = Gamepad::Gamepads();
@@ -252,7 +288,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         const auto pressed = [&](GamepadButtons key) {
                             return (buttons & key) == key && (previous & key) != key;
                         };
-                        if (exit_requested) continue;
+                        if (exit_requested || disc_picker) continue;
                         if (chord_edge && !menu_open && !pending) {
                             if (!menu_available || current != 2) { exit_chord = true; continue; }
                             menu_owner = pad;
@@ -278,7 +314,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 3 : 1)) % 4;
+                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 5 : 1)) % 6;
                             confirm = false; notice = 0; refresh_menu();
                         } else if ((selected == 1 || selected == 2) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -289,6 +325,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }
                             else if (selected == 1) submit(UAIBRAIN_PS2_MENU_SAVE_SLOT);
                             else if (selected == 2) submit(UAIBRAIN_PS2_MENU_LOAD_SLOT);
+                            else if (selected == 3) submit(UAIBRAIN_PS2_MENU_RESET);
+                            else if (selected == 4) pick_disc();
                             else { confirm = false; exit_chord = true; }
                         }
                     }
@@ -302,6 +340,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                                  : "PS2: exit chord; requesting stop");
                     user_exit_requested = exit_chord && !startup_expired && !window_closed;
                     exit_requested = true;
+                    if (disc_picker) {
+                        try { disc_picker.Cancel(); } catch (...) {}
+                        disc_picker = nullptr;
+                    }
                     if (menu_open) { menu_open = false; refresh_menu(); }
                     shutdown_deadline = now + shutdown_limit;
                     api->request_exit();
