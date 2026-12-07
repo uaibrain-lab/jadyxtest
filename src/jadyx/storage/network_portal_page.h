@@ -207,8 +207,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
-<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS or memory card. Existing files are never overwritten.</p></div>
-<div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
+<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS, memory card, HDD or USB image. Existing files are never overwritten.</p></div>
+<div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
@@ -365,7 +365,7 @@ async function api(path,options={}){
  return response;
 }
 function render(){
- const ps2Transfer=state.content||{}, ps2Own=ps2Transfer.tag=== "ps2bios" || ps2Transfer.tag=== "ps2card";
+ const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
  $('ps2-import').hidden=!session || !state.uploads;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
@@ -1159,24 +1159,25 @@ $('content-send').addEventListener('click',async()=>{
  catch(error){$('message').textContent=libraryReason(error);}finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
 $('content-pause').addEventListener('click',()=>control('pause',contentTarget()));$('content-discard').addEventListener('click',()=>control('discard',contentTarget()));
-const ps2Target=()=>({key:'content',base:'/api/v1/content/uploads',tag:$('ps2-import-kind').value,metadata:{kind:$('ps2-import-kind').value},rate:'ps2-import-rate',eta:'ps2-import-eta'});
-$('ps2-import-hint').textContent=pt?'Importe sua própria BIOS ou memory card. Arquivos existentes nunca são sobrescritos.':$('ps2-import-hint').textContent;
+const ps2Target=(kind=$('ps2-import-kind').value)=>({key:'content',base:'/api/v1/content/uploads',tag:kind,metadata:{kind},rate:'ps2-import-rate',eta:'ps2-import-eta'});
+$('ps2-import-hint').textContent=pt?'Importe sua própria BIOS, memory card ou imagem de HDD/USB. Arquivos existentes nunca são sobrescritos.':$('ps2-import-hint').textContent;
 $('ps2-kind-label').textContent=pt?'Tipo':'Type';
 $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
 $('ps2-import-pause').textContent=pt?'Pausar':'Pause';
 $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
+const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
  if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
- try{await sendFile(file,file.name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Jadyx.':'Imported. Select it in Jadyx.';}
+ try{await sendFile(file,file.name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Arara.':'Imported. Select it in Arara.';}
  catch(error){$('ps2-import-note').textContent=libraryReason(error);}
  finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
-for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(s.tag==='ps2bios'||s.tag==='ps2card')control(action,ps2Target());});
+for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(Object.hasOwn(ps2Accept,s.tag))control(action,ps2Target(s.tag));});
 const systemWords=pt?{
  keysTitle:'Importar chaves',firmware:'Importar firmware',keysHelp:'ZIP ou prod.keys / title.keys. Máximo de 4 MiB por arquivo de chaves.',
  firmwareHelp:'ZIP ou arquivos NCA extraídos. A versão será verificada antes de instalar.',folder:'Ou escolha uma pasta extraída',send:'Enviar e revisar',confirm:'Confirmar instalação',cancel:'Cancelar e apagar importação',accept:'Entendo e aceito os avisos.',

@@ -1012,9 +1012,9 @@ struct NetworkPortal::Impl {
                 begin=end+1;
             }
             std::string tag;
-            if (valid && tagged && (kind == "ps2bios" || kind == "ps2card")) {
+            if (valid && tagged && IsPs2ImportTag(kind)) {
                 if (!application.empty() || destination == "developer" || length == 0 ||
-                    (kind == "ps2bios" ? length > 8ull * 1024 * 1024 : length > 72ull * 1024 * 1024))
+                    length > Ps2ImportLimit(kind))
                     valid = false;
                 tag = kind;
             } else if (valid && tagged) {
@@ -1310,7 +1310,7 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
     const auto snapshot=impl->content->Snapshot();
     const bool developer=snapshot.destination == "developer";
     const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) {
-        if (snapshot.tag == "ps2bios" || snapshot.tag == "ps2card") {
+        if (IsPs2ImportTag(snapshot.tag)) {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
             return ImportPs2File(path, std::filesystem::path{local.c_str()}, snapshot.name, snapshot.tag, stop);

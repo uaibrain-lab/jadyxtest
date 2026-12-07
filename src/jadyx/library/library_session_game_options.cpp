@@ -715,7 +715,16 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             }
             else CyclePs2Setting(next,index,(actions & Left) != 0);
             bool saved = false;
-            try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}
+            try {
+                const auto path = settings_path(game_options.ps2_per_game);
+                // Re-read before replacing. If another operation made the profile
+                // unreadable, do not overwrite it with the cached screen state.
+                auto current = ReadPs2Settings(path);
+                current.values[index] = next.values[index];
+                current.files[index] = next.files[index];
+                saved = WriteFileAtomically(path, SerializePs2Graphics(current));
+                if (saved) next = std::move(current);
+            } catch (...) {}
             if (saved) game_options.ps2_graphics = next;
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }

@@ -3210,7 +3210,11 @@ private:
                          Palette::Text, 1, TextAlign::Center);
                     AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
                 }
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
+                const auto selected_index = Ps2RowIndex(*page, view.page.ps2_graphics_row, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                const auto selected_type = selected_index < Ps2Rows.size() ? Ps2Rows[selected_index].type : Ps2Value::Toggle;
+                const bool storage_action = selected_type == Ps2Value::CreateCard || selected_type == Ps2Value::CreateHdd || selected_type == Ps2Value::BackupCard;
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, storage_action ? (pt ? L"Executar" : es ? L"Ejecutar" : L"Run") : Tr(T::Change), 80, 590);
+                Type(storage_action ? (pt ? L"←/→: escolher" : es ? L"←/→: elegir" : L"←/→: select") : (pt ? L"←/→: alterar" : es ? L"←/→: cambiar" : L"←/→: change"), TypeRole::Label, 600, 590, 600, Palette::TextHint);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);

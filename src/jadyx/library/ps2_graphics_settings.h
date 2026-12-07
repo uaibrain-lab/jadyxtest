@@ -1377,7 +1377,11 @@ inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, 
     return Ps2Rows.size();
 }
 inline bool SafePs2Filename(std::string_view name) {
-    return !name.empty() && name.size() <= 200 && name != "." && name.find("..") == std::string_view::npos &&
+    if (name.empty() || name.size() > 200 || name.back() == '.' || name.back() == ' ' || name == "." || name.find("..") != std::string_view::npos) return false;
+    std::string stem{name.substr(0, name.find('.'))};
+    std::transform(stem.begin(),stem.end(),stem.begin(),[](char c){return c>='A'&&c<='Z'?static_cast<char>(c+32):c;});
+    if (stem=="con" || stem=="prn" || stem=="aux" || stem=="nul" || (stem.size()==4 && (stem.starts_with("com")||stem.starts_with("lpt")) && stem[3]>='0' && stem[3]<='9')) return false;
+    return
         name.find_first_of("/\\:<>\"|?*\r\n") == std::string_view::npos &&
         std::none_of(name.begin(),name.end(),[](unsigned char ch){return ch < 32;});
 }
