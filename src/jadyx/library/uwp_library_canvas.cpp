@@ -3141,35 +3141,76 @@ private:
                 row(2, pt ? L"Leitura adiada da GPU" : L"Deferred readback", toggle(2));
                 row(3, pt ? L"Reutilizar leitura da GPU" : L"Stale readback", toggle(3));
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 542);
-            } else if (option == GameOption::Ps2Graphics) {
+            } else if (const auto page = Ps2OptionPage(option)) {
                 const auto tag = I18n::CurrentUiLanguage().tag;
                 const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
                 const auto& settings = view.page.ps2_graphics;
-                const std::wstring_view unchanged = pt ? L"Manter motor" : es ? L"Mantener motor" : L"Engine setting";
-                const std::wstring resolution = settings.resolution == 0 ? std::wstring{unchanged} :
-                    std::to_wstring(settings.resolution) + L"x";
-                const std::wstring_view vsync = settings.vsync < 0 ? unchanged :
-                    settings.vsync ? (pt ? L"Ativado" : es ? L"Activado" : L"On") :
-                                     (pt ? L"Desativado" : es ? L"Desactivado" : L"Off");
-                Card(56, 214, 1168, 326, 24);
-                Icon(UiIcon::Display, 80, 240, Palette::Text);
-                Type(pt ? L"Gráficos do PS2" : es ? L"Gráficos de PS2" : L"PS2 graphics",
-                     TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(pt ? L"Configuração global do motor · aplicada no próximo boot" :
-                     es ? L"Configuración global del motor · se aplica al reiniciar el juego" :
-                          L"Global engine settings · applied at next boot",
-                     TypeRole::Label, 80, 278, 1120, Palette::TextHint);
-                const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
-                    const float y = 314 + static_cast<float>(index) * 70;
+                Card(56, 214, 1168, 392, 24);
+                Icon(GameOptionIcon(option), 80, 234, Palette::Text);
+                constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
+                constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
+                const auto n = static_cast<std::size_t>(*page);
+                constexpr std::array es_titles{L"Gráficos", L"Audio", L"Controles", L"Sistema", L"Guardados"};
+                Type(pt ? pt_titles[n] : es ? es_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
+                const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
+                    (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                std::wstring scope_label = view.page.ps2_settings_loaded ?
+                    std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
+                    (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
+                if (*page == Ps2Page::Controls) {
+                    constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
+                    scope_label += L"  ·  LT/RT: ";
+                    scope_label += ports[view.page.ps2_pad_port-1];
+                }
+                if (*page == Ps2Page::System) {
+                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements"};
+                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements"};
+                    scope_label += L"  ·  LT/RT: ";
+                    scope_label += (pt ? br : en)[view.page.ps2_system_bank];
+                }
+                if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
+                Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
+                constexpr std::size_t visible = 5;
+                const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
+                for (std::size_t index = first; index < count && index < first+visible; ++index) {
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                    const auto& row = Ps2Rows[k];
+                    const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
-                    Round(80, y, 1120, 58, 14, active ? Palette::RowActive : Palette::Surface);
-                    Type(label, TypeRole::BodyLarge, 100, y + 16, 720, Palette::Text);
-                    Type(value, TypeRole::BodyLarge, 840, y + 16, 336, Palette::Text, 1, TextAlign::Center);
-                    AddHit(80, y, 1120, 58, LibraryHit::ManagerRow, index);
-                };
-                row(0, pt ? L"Resolução interna" : es ? L"Resolución interna" : L"Internal resolution", resolution);
-                row(1, L"VSync", vsync);
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 482);
+                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
+                    Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                    auto value = Ps2SettingLabel(k, settings.values[k], pt);
+                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
+                        value = pt ? L"Seguir global" : L"Follow global";
+                    if (row.type == Ps2Value::File) {
+                        const std::string_view section = row.section;
+                        const auto& files = section == "Network" ? view.page.ps2_hdd_files :
+                            section == "USB" ? view.page.ps2_usb_files :
+                            *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
+                        if (!settings.files[k].empty()) {
+                            try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
+                        } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : L"No .raw image") :
+                            section == "USB" ? (pt ? L"Sem imagem USB" : L"No USB image") :
+                            (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
+                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
+                    }
+                    if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
+                    else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
+                    else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
+                    else if (row.type == Ps2Value::BackupCard) {
+                        const auto& files = view.page.ps2_card_files;
+                        value = pt ? L"Sem cartões" : L"No cards";
+                        if (!files.empty()) {
+                            try { value = winrt::to_hstring(files[view.page.ps2_backup_card_index % files.size()]).c_str(); } catch (...) {}
+                        }
+                    }
+                    else if (!view.page.ps2_settings_loaded) value = L"—";
+                    Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
+                         Palette::Text, 1, TextAlign::Center);
+                    AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
+                }
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
@@ -3273,7 +3314,15 @@ private:
             const bool active = i == view.page.selected;
             if (active) Round(left, sections + 4, tab_width - 4, 36, 18,
                 (view.page.focus == GameOptionsFocus::Sections) ? Palette::Accent : Palette::RowActive);
-            Type(Tr(GameOptionTitle(options[i])), TypeRole::LabelLarge, left + 6, sections + 12,
+            auto tab_label = Tr(GameOptionTitle(options[i]));
+            if (const auto page = Ps2OptionPage(options[i])) {
+                constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
+                constexpr std::array pt{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
+                constexpr std::array es{L"Gráficos", L"Audio", L"Controles", L"Sistema", L"Guardados"};
+                const auto tag = I18n::CurrentUiLanguage().tag;
+                tab_label = (tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en)[static_cast<std::size_t>(*page)];
+            }
+            Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
                 tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
                 active ? Palette::Text : Palette::TextHint, 1, TextAlign::Center);
             AddHit(left, sections + 4, tab_width - 4, 36, LibraryHit::GameOptionSelect, i);

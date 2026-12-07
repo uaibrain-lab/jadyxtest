@@ -9,8 +9,20 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 PS2 = runpy.run_path(str(TOOLS / "stage-embedded-ps2.py"))
 XENIA = runpy.run_path(str(TOOLS / "stage-embedded-xenia.py"))
-PS2_NAMES = ("uaibrain_ps2_core_api_v2", "uaibrain_ps2_core_session_state_v2",
-             "uaibrain_ps2_core_release_v2")
+PS2_NAMES = (
+    "uaibrain_ps2_core_api_v2",
+    "uaibrain_ps2_core_session_state_v2",
+    "uaibrain_ps2_core_release_v2",
+    "uaibrain_ps2_core_menu_submit_v2",
+    "uaibrain_ps2_core_menu_result_v2",
+    "uaibrain_ps2_core_menu_paused_v2",
+    "uaibrain_ps2_core_menu_overlay_v2",
+    "uaibrain_ps2_core_menu_disc_v2",
+    "uaibrain_ps2_core_menu_exit_save_v2",
+    "uaibrain_ps2_core_create_card_v2",
+    "uaibrain_ps2_core_create_hdd_v2",
+    "uaibrain_ps2_core_backup_card_v2",
+)
 XENIA_NAMES = tuple("uaibrain_xenia_core_" + name + "_v1"
                     for name in ("abi", "create", "boot", "tick", "release"))
 

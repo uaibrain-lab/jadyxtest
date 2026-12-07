@@ -163,6 +163,14 @@ std::optional<std::string> LibrarySession::Run() {
         if (game_options.open) {
             // A rescan may have replaced the list under the page.
             if (!content_session && game_options.game >= scan.entries.size()) {
+                // Never draw an invalid game index while a storage task completes.
+                if (ps2_storage_task.valid()) {
+                    HandleGameOptions(now);
+                    if (ps2_storage_task.valid()) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds{8});
+                        continue;
+                    }
+                }
                 game_options = {};
                 cheat_session.reset();
                 mod_session.reset();
@@ -180,7 +188,8 @@ std::optional<std::string> LibrarySession::Run() {
         if (!settings) panel.notice.clear();
         if (!panel.keyboard.open) panel.keyboard.notice.clear();
         if (!panel.pad_map.open) panel.pad_map.notice.clear();
-        FinishScan();
+        // Keep the selected game stable during an asynchronous storage action.
+        if (!ps2_storage_task.valid()) FinishScan();
         AutoPick();
         StartValidation(on_game || nextendo_launch);
         nextendo_launch = false;

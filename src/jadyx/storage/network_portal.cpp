@@ -27,6 +27,8 @@
 #include <format>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#include <winrt/Windows.Storage.h>
+#include "jadyx/storage/ps2_import.h"
 
 namespace Jadyx {
 namespace {
@@ -1010,7 +1012,12 @@ struct NetworkPortal::Impl {
                 begin=end+1;
             }
             std::string tag;
-            if (valid && tagged) {
+            if (valid && tagged && (kind == "ps2bios" || kind == "ps2card")) {
+                if (!application.empty() || destination == "developer" || length == 0 ||
+                    (kind == "ps2bios" ? length > 8ull * 1024 * 1024 : length > 72ull * 1024 * 1024))
+                    valid = false;
+                tag = kind;
+            } else if (valid && tagged) {
                 std::uint64_t id{};
                 if ((kind != "update" && kind != "dlc" && kind != "save") || !ParseHex16(application,id)) valid=false;
                 else if (!KnownGame(id)) { Reply(response,404,{{"error","game"}}); return; }
@@ -1303,6 +1310,11 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
     const auto snapshot=impl->content->Snapshot();
     const bool developer=snapshot.destination == "developer";
     const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) {
+        if (snapshot.tag == "ps2bios" || snapshot.tag == "ps2card") {
+            if (developer) return "destination";
+            const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+            return ImportPs2File(path, std::filesystem::path{local.c_str()}, snapshot.name, snapshot.tag, stop);
+        }
         return validate(path, snapshot.tag, developer, stop);
     });
     if (error == "interrupted" && Status().running) impl->content->Resume();

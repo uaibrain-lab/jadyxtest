@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
+#include "jadyx/library/ps2_profile_storage.h"
+#include <windows.h>
+#include <winrt/Windows.ApplicationModel.h>
 
 namespace Jadyx {
 using I18n::Tr;
@@ -13,9 +16,98 @@ std::filesystem::path Gow3GraphicsPath() {
     // same directory for --user, as the original loader uses user/graphics.cfg.
     return std::filesystem::path{folder.Path().c_str()} / L"gow3" / L"user" / L"graphics.cfg";
 }
-std::filesystem::path Ps2GraphicsPath() {
-    const auto folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
-    return std::filesystem::path{folder.Path().c_str()} / L"jadyx-ps2.ini";
+bool CreateNativePs2Card(unsigned kind) {
+    if (kind > 5) return false;
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        // Keep the packaged module loaded for the process, as native_ps2.h does.
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using CreateCard = int (*)(const wchar_t*, int);
+        const auto create = reinterpret_cast<CreateCard>(GetProcAddress(module, "uaibrain_ps2_core_create_card_v2"));
+        if (!create) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-" + std::to_wstring(stamp) + L".ps2";
+        return create(name.c_str(), static_cast<int>(kind)) != 0;
+    } catch (...) { return false; }
+}
+bool CreateNativePs2Hdd(unsigned kind) {
+    constexpr std::array sizes{40u,80u,120u,250u,500u,1000u};
+    if (kind >= sizes.size()) return false;
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using CreateHdd = int (*)(const wchar_t*, unsigned);
+        const auto create = reinterpret_cast<CreateHdd>(GetProcAddress(module, "uaibrain_ps2_core_create_hdd_v2"));
+        if (!create) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-HDD-" + std::to_wstring(stamp) + L".raw";
+        return create(name.c_str(), sizes[kind]) != 0;
+    } catch (...) { return false; }
+}
+bool BackupNativePs2Card(const std::string& source) {
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
+        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
+        if (!module) return false;
+        using BackupCard = int (*)(const wchar_t*, const wchar_t*);
+        const auto backup = reinterpret_cast<BackupCard>(GetProcAddress(module, "uaibrain_ps2_core_backup_card_v2"));
+        if (!backup) return false;
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const std::wstring name = L"Arara-Backup-" + std::to_wstring(stamp) + L".ps2";
+        return backup(winrt::to_hstring(source).c_str(),name.c_str()) != 0;
+    } catch (...) { return false; }
+}
+std::vector<std::string> Ps2LocalFiles(bool bios) {
+    const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
+    std::vector<std::string> result;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        const bool regular = it->is_regular_file(entry_ec);
+        if (entry_ec) continue;
+        const bool folder_card = !bios && !regular && it->is_directory(entry_ec) && !entry_ec &&
+            std::filesystem::is_regular_file(it->path() / L"_pcsx2_superblock", entry_ec) && !entry_ec;
+        if (!regular && !folder_card) continue;
+        const auto encoded = it->path().filename().u8string();
+        const std::string filename(encoded.begin(),encoded.end());
+        auto ext = it->path().extension().wstring();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
+        const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
+        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : folder_card || card_extension))
+            result.push_back(filename);
+    }
+    std::sort(result.begin(),result.end());
+    return result;
+}
+std::vector<std::string> Ps2ImageFiles(bool usb) {
+    const auto dir = usb ? Ps2LocalRoot() / L"usb-images" : Ps2LocalRoot();
+    std::vector<std::string> result;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        if (!it->is_regular_file(entry_ec) || entry_ec) continue;
+        auto ext = it->path().extension().wstring();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
+        if (ext != L".raw" && (!usb || (ext != L".img" && ext != L".bin"))) continue;
+        auto size = it->file_size(entry_ec);
+        if (entry_ec || size == 0 || (!usb && size % 512 != 0)) continue;
+        const auto encoded = it->path().filename().u8string();
+        const std::string filename(encoded.begin(),encoded.end());
+        if (SafePs2Filename(filename)) result.push_back(filename);
+    }
+    std::sort(result.begin(),result.end());
+    return result;
 }
 }
 
@@ -33,8 +125,8 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             notice=Tr(T::NetworkBusy); actions=0; dirty=true;
         } else {
         game_options = {true, selected};
-        game_options.foreign = foreign;
         options_notice.clear();
+        game_options.foreign = foreign;
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         game_options.gow3 = scan.entries[selected].platform == GamePlatform::NativePort;
         if (game_options.gow3) {
@@ -48,18 +140,18 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
         if (game_options.ps2) {
+            // These are options for the selected game, not the global console.
+            // Keep the raw overrides (unset values inherit at boot).
+            game_options.ps2_per_game = true;
             try {
-                const auto path = Ps2GraphicsPath();
-                if (const auto data = ReadWholeFile(path)) {
-                    game_options.ps2_graphics = ParsePs2Graphics(*data);
-                } else if (std::filesystem::exists(path)) {
-                    // Missing is a normal first launch; an existing unreadable file is not.
-                    Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed);
-                }
+                game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
+                game_options.ps2_bios_files = Ps2LocalFiles(true);
+                game_options.ps2_card_files = Ps2LocalFiles(false);
+                game_options.ps2_hdd_files = Ps2ImageFiles(false);
+                game_options.ps2_usb_files = Ps2ImageFiles(true);
+                game_options.ps2_settings_loaded = true;
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
-        // The fresh page already selects and activates category zero. A synthetic
-        // selection here would clear the load-failure notice in HandleGameOptions.
         requested_game_option.reset();
         actions = 0;
         dirty = true;
@@ -68,6 +160,22 @@ void LibrarySession::OpenGameOptions(bool on_game) {
 }
 
 void LibrarySession::HandleGameOptions(TimePoint now) {
+    if (ps2_storage_task.valid()) {
+        actions = 0;
+        requested_game_option.reset();
+        if (ps2_storage_task.wait_for(std::chrono::milliseconds{0}) != std::future_status::ready)
+            return;
+        bool ok = false;
+        try { ok = ps2_storage_task.get(); } catch (...) {}
+        game_options.ps2_storage_busy = false;
+        if (ok) {
+            game_options.ps2_card_files = Ps2LocalFiles(false);
+            game_options.ps2_hdd_files = Ps2ImageFiles(false);
+        }
+        Notify(now, ok ? T::SettingsSaved : T::SystemSaveFailed);
+        dirty = true;
+        return;
+    }
     const bool mods_active = game_options.page == GameOption::Mods && mod_session;
     const bool cheats_active = game_options.page == GameOption::Cheats && cheat_session;
     const bool can_switch = !configuration.open && !picker && (!content_session || !content_session->Busy()) &&
@@ -116,14 +224,17 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (requested_game_option == game_options.selected && !game_options.activate && can_switch) {
         game_options.focus = GameOptionsFocus::Content;
         game_options.confirm_discard = false;
-        requested_game_option.reset(); options_notice.clear(); dirty = true;
+        requested_game_option.reset();
+        if (!game_options.ps2 || game_options.ps2_settings_loaded) options_notice.clear();
+        dirty = true;
     }
     if (requested_game_option && can_switch) {
         const auto changed = content_session && content_session->Changed() ?
             std::optional{content_session->Application()} : std::nullopt;
         content_session.reset(); requested_manager_tab.reset();
         SelectGameOption(game_options, *requested_game_option);
-        requested_game_option.reset(); options_notice.clear();
+        requested_game_option.reset();
+        if (!game_options.ps2 || game_options.ps2_settings_loaded) options_notice.clear();
         if (changed) {
             mod_session.reset(); cheat_session.reset();
             ForgetContent(*changed);
@@ -484,18 +595,127 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         dirty = true;
         return;
     }
-    if (option == GameOption::Ps2Graphics) {
+    if (const auto page = Ps2OptionPage(option)) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
-        if (actions & (Up | Down)) game_options.ps2_graphics_row = 1 - game_options.ps2_graphics_row;
+        const auto settings_path = [&](bool per_game) { return per_game ?
+            Ps2GameSettingsPath(scan.entries[game_options.game].launch_path) : Ps2GlobalSettingsPath(); };
+        if (actions & (Refresh | Pin)) {
+            try {
+                // Retry the current profile after a failed initial read.
+                // Otherwise switch scope, committing the new view only on success.
+                const bool per_game = game_options.ps2_settings_loaded ?
+                    !game_options.ps2_per_game : game_options.ps2_per_game;
+                auto next = ReadPs2Settings(settings_path(per_game));
+                auto bios = Ps2LocalFiles(true);
+                auto cards = Ps2LocalFiles(false);
+                auto hdd = Ps2ImageFiles(false);
+                auto usb = Ps2ImageFiles(true);
+                game_options.ps2_graphics = std::move(next);
+                game_options.ps2_bios_files = std::move(bios);
+                game_options.ps2_card_files = std::move(cards);
+                game_options.ps2_hdd_files = std::move(hdd);
+                game_options.ps2_usb_files = std::move(usb);
+                game_options.ps2_per_game = per_game;
+                game_options.ps2_settings_loaded = true;
+                game_options.ps2_graphics_row = 0;
+                options_notice.clear();
+            } catch (...) { Notify(now, T::SystemSaveFailed); }
+            dirty = true;
+            return;
+        }
+        if (*page == Ps2Page::System && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? 4 : 1)) % 5;
+            game_options.ps2_graphics_row = 0;
+            dirty = true;
+            return;
+        }
+        if (*page == Ps2Page::Controls && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_pad_port = 1 + (game_options.ps2_pad_port - 1 +
+                ((actions & PreviousManagerTab) ? 7 : 1)) % 8;
+            game_options.ps2_graphics_row = 0;
+            dirty = true;
+            return;
+        }
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
+        if (count == 0) return;
+        auto& row = game_options.ps2_graphics_row;
+        if (row >= count) row = 0;
+        if (actions & Up) row = (row + count - 1) % count;
+        else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
+            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank)].type;
+            if (type == Ps2Value::CreateCard) {
+                if (actions & (Left | Right)) {
+                    game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
+                } else if (actions & Play) {
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [kind = game_options.ps2_card_create_type] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return CreateNativePs2Card(kind);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::BackupCard) {
+                const auto count = game_options.ps2_card_files.size();
+                if (count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
+                auto& selected = game_options.ps2_backup_card_index;
+                selected %= count;
+                if (actions & (Left | Right)) {
+                    selected = (selected + ((actions & Left) ? count - 1 : 1)) % count;
+                } else if (actions & Play) {
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[selected]] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return BackupNativePs2Card(source);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::CreateHdd) {
+                if (actions & (Left | Right)) {
+                    game_options.ps2_hdd_create_type = (game_options.ps2_hdd_create_type + ((actions & Left) ? 5 : 1)) % 6;
+                } else if (actions & Play) {
+                    try {
+                        ps2_storage_task = std::async(std::launch::async, [kind = game_options.ps2_hdd_create_type] {
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            return CreateNativePs2Hdd(kind);
+                        });
+                        game_options.ps2_storage_busy = true;
+                    } catch (...) { Notify(now, T::SystemSaveFailed); }
+                }
+                dirty = true;
+                return;
+            }
+            if (type == Ps2Value::MacroBank) {
+                game_options.ps2_macro_bank = (game_options.ps2_macro_bank + ((actions & Left) ? 16 : 1)) % 17;
+                row = 0;
+                dirty = true;
+                return;
+            }
+            if (!game_options.ps2_settings_loaded) {
+                Notify(now, T::SystemSaveFailed);
+                dirty = true;
+                return;
+            }
             auto next = game_options.ps2_graphics;
-            const bool cycle_backward = (actions & Left) != 0;
-            if (game_options.ps2_graphics_row == 0)
-                next.resolution = (next.resolution + (cycle_backward ? 3 : 1)) % 4;
-            else
-                next.vsync = (next.vsync + 1 + (cycle_backward ? 2 : 1)) % 3 - 1;
+            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
+            if (Ps2Rows[index].type == Ps2Value::File) {
+                const std::string_view section = Ps2Rows[index].section;
+                const auto& files = section == "Network" ? game_options.ps2_hdd_files :
+                    section == "USB" ? game_options.ps2_usb_files :
+                    *page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files;
+                CyclePs2File(next,index,files,(actions & Left) != 0);
+            }
+            else CyclePs2Setting(next,index,(actions & Left) != 0);
             bool saved = false;
-            try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
+            try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) game_options.ps2_graphics = next;
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
