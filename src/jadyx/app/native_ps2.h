@@ -167,7 +167,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                       language_tag.starts_with(L"es") ? 2u : 0u;
             const auto refresh_menu = [&]() {
                 if (!menu_available) return;
-                const uint32_t snapshot = menu_open ? (1u | (static_cast<uint32_t>(selected) << 1) |
+                const uint32_t snapshot = menu_open ? (1u | ((static_cast<uint32_t>(selected) & 7u) << 1) |
+                    ((static_cast<uint32_t>(selected) & 8u) << 10) |
                     (static_cast<uint32_t>(slot) << 4) | (static_cast<uint32_t>(notice) << 8) |
                     (language << 11)) : 0u;
                 if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
@@ -338,7 +339,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 6 : 1)) % 7;
+                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? 8 : 1)) % 9;
                             confirm = false; notice = 0; refresh_menu();
                         } else if ((selected == 1 || selected == 2) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -346,6 +347,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             confirm = false; notice = 0; refresh_menu();
                         } else if (pressed(GamepadButtons::A)) {
                             if (selected == 0) request_resume();
+                            else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
+                            else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);
                             else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }
                             else if (selected == 1) submit(UAIBRAIN_PS2_MENU_SAVE_SLOT);
                             else if (selected == 2) submit(UAIBRAIN_PS2_MENU_LOAD_SLOT);
