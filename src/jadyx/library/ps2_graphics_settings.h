@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1423> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1440> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
@@ -1375,6 +1375,14 @@ inline constexpr std::array<Ps2Row, 1423> Ps2Rows{
     Ps2Row{Ps2Page::System,"USB","USBPort2Type",L"USB 2 · device",L"USB 2 · dispositivo",Ps2Value::UsbDevice,0,18,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Subtype",L"USB 2 · subtype index",L"USB 2 · índice do subtipo",Ps2Value::UsbSubtype,0,15,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Image",L"USB 2 · disk image",L"USB 2 · imagem de disco",Ps2Value::File,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1SteeringSmoothing",L"USB 1 · Steering smoothing",L"USB 1 · Suavização do volante",Ps2Value::Percent,0,100,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1SteeringDeadzone",L"USB 1 · Steering deadzone",L"USB 1 · Zona morta do volante",Ps2Value::Percent,0,100,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1SteeringCurveExponent",L"USB 1 · Steering damping",L"USB 1 · Amortecimento do volante",Ps2Value::WheelDamping,0,3,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1FfbDropoutWorkaround",L"USB 1 · Force feedback dropout workaround",L"USB 1 · Correção de falhas do force feedback",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2SteeringSmoothing",L"USB 2 · Steering smoothing",L"USB 2 · Suavização do volante",Ps2Value::Percent,0,100,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2SteeringDeadzone",L"USB 2 · Steering deadzone",L"USB 2 · Zona morta do volante",Ps2Value::Percent,0,100,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2SteeringCurveExponent",L"USB 2 · Steering damping",L"USB 2 · Amortecimento do volante",Ps2Value::WheelDamping,0,3,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2FfbDropoutWorkaround",L"USB 2 · Force feedback dropout workaround",L"USB 2 · Correção de falhas do force feedback",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleFrameLimit",L"Hotkey · Frame limiter",L"Atalho · Limite de quadros",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleTurbo",L"Hotkey · Toggle fast-forward",L"Atalho · Alternar avanço rápido",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","HoldTurbo",L"Hotkey · Hold fast-forward",L"Atalho · Manter avanço rápido",Ps2Value::Hotkey,0,36,1},
@@ -1446,6 +1454,15 @@ inline constexpr std::array<Ps2Row, 1423> Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","Card8File",L"Card 2D file",L"Arquivo memory card 2D",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot8",L"Memory card 2D",L"Memory card 2D",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","BackupSavestate",L"Create save state backups",L"Criar cópias de save states",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot1",L"Eject card 1 on boot",L"Ejetar cartão 1 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot2",L"Eject card 2 on boot",L"Ejetar cartão 2 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot3",L"Eject card 3 on boot",L"Ejetar cartão 3 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot4",L"Eject card 4 on boot",L"Ejetar cartão 4 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot5",L"Eject card 5 on boot",L"Ejetar cartão 5 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot6",L"Eject card 6 on boot",L"Ejetar cartão 6 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot7",L"Eject card 7 on boot",L"Ejetar cartão 7 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot8",L"Eject card 8 on boot",L"Ejetar cartão 8 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","SwapPrimaryCards",L"Swap cards 1 and 2 on boot",L"Inverter cartões 1 e 2 ao iniciar",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","ResumeOnBoot",L"Resume last session",L"Retomar última sessão",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","CompressionType",L"Save state compression",L"Compressão de save state",Ps2Value::CompressionType,0,2,1},
@@ -1715,6 +1732,11 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::RtcYear: return std::to_wstring(2000+value);
+    case Ps2Value::WheelDamping: {
+        constexpr std::array en{L"Off",L"Low",L"Medium",L"High"};
+        constexpr std::array br{L"Desativado",L"Baixo",L"Médio",L"Alto"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
     case Ps2Value::FmvAspect: {
         constexpr std::array en{L"Off",L"Auto 4:3/3:2",L"4:3",L"16:9",L"10:7"};
         constexpr std::array br{L"Desativado",L"Automático 4:3/3:2",L"4:3",L"16:9",L"10:7"};
