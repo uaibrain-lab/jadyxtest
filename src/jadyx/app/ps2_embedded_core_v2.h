@@ -63,7 +63,8 @@ typedef enum UaiBrainPs2MenuCommandV2 {
  UAIBRAIN_PS2_MENU_TOGGLE_LIMITER=7,
  UAIBRAIN_PS2_MENU_TOGGLE_RENDERER=8,
  UAIBRAIN_PS2_MENU_SWAP_CARDS=9,
- UAIBRAIN_PS2_MENU_LOAD_BACKUP=10
+ UAIBRAIN_PS2_MENU_LOAD_BACKUP=10,
+ UAIBRAIN_PS2_MENU_ADJUST_SETTING=11 // slot = quick row * 2 + direction (0 left, 1 right)
 } UaiBrainPs2MenuCommandV2;
 typedef enum UaiBrainPs2MenuResultV2 {
  UAIBRAIN_PS2_MENU_IDLE=0,
@@ -82,7 +83,7 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
 // 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.
-// Rows 0..10; existing field positions preserved. Zero hides.
+// Bit 14 selects session quick settings. Main rows 0..11; quick rows 0..8; existing field positions preserved. Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
 // Same pending/result protocol. Caller supplies a user-selected native path;
 // the engine verifies accessibility and disc format, then uses ChangeDisc.
