@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1356> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1372> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -147,6 +147,22 @@ inline constexpr std::array<Ps2Row, 1356> Ps2Rows{
     Ps2Row{Ps2Page::Audio,"Audio","OutputLatency",L"Output latency",L"Latência de saída",Ps2Value::Milliseconds,1,500,1},
     Ps2Row{Ps2Page::Audio,"Audio","Sync",L"Audio synchronization",L"Sincronização de áudio",Ps2Value::AudioSync,0,1,1},
     Ps2Row{Ps2Page::Audio,"Audio","Expansion",L"Audio expansion",L"Expansão de áudio",Ps2Value::AudioExpansion,0,5,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Backend",L"Audio backend",L"Backend de áudio",Ps2Value::AudioBackend,0,2,1},
+    Ps2Row{Ps2Page::Audio,"Audio","StretchSequenceLengthMS",L"Time stretch sequence",L"Sequência time-stretch",Ps2Value::Milliseconds,20,100,1},
+    Ps2Row{Ps2Page::Audio,"Audio","StretchSeekWindowMS",L"Time stretch seek window",L"Janela de busca time-stretch",Ps2Value::Milliseconds,10,30,1},
+    Ps2Row{Ps2Page::Audio,"Audio","StretchOverlapMS",L"Time stretch overlap",L"Sobreposição time-stretch",Ps2Value::Milliseconds,5,15,1},
+    Ps2Row{Ps2Page::Audio,"Audio","StretchUseQuickSeek",L"Time stretch quick seek",L"Busca rápida time-stretch",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","StretchUseAAFilter",L"Time stretch anti-alias filter",L"Filtro antialias time-stretch",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandBlockSize",L"Surround processing block",L"Bloco de processamento surround",Ps2Value::AudioBlock,0,6,1},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandCircularWrap",L"Surround circular wrap (degrees)",L"Expansão circular surround (graus)",Ps2Value::Integer,0,360,5},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandShift",L"Surround shift",L"Deslocamento surround",Ps2Value::AudioSignedPercent,0,200,5},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandDepth",L"Surround depth",L"Profundidade surround",Ps2Value::Percent,0,500,5},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandFocus",L"Surround focus",L"Foco surround",Ps2Value::AudioSignedPercent,0,200,5},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandCenterImage",L"Surround center image",L"Imagem central surround",Ps2Value::Percent,0,100,5},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandFrontSeparation",L"Front speaker separation",L"Separação frontal",Ps2Value::Percent,0,1000,10},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandRearSeparation",L"Rear speaker separation",L"Separação traseira",Ps2Value::Percent,0,1000,10},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandLowCutoff",L"Surround low cutoff",L"Corte inferior surround",Ps2Value::Percent,0,100,1},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandHighCutoff",L"Surround high cutoff",L"Corte superior surround",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::Controls,"Controls","",L"Controller section",L"Seção do controle",Ps2Value::MacroBank,0,16,1},
     Ps2Row{Ps2Page::Controls,"Controls","EnhancedSDL",L"Enhanced SDL controller mode",L"Modo SDL aprimorado",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Controls,"Controls","SDLPlayerLED",L"DualSense player LED",L"LED de jogador DualSense",Ps2Value::Toggle,0,1,1},
@@ -1595,6 +1611,13 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
         constexpr std::array br{L"Desativado",L"2x",L"4x",L"8x",L"16x"};
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
+    case Ps2Value::AudioBackend: {
+        constexpr std::array en{L"Null (no output)",L"Cubeb",L"SDL"};
+        constexpr std::array br{L"Nulo (sem saída)",L"Cubeb",L"SDL"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::AudioBlock: return std::to_wstring(128 << value);
+    case Ps2Value::AudioSignedPercent: return std::to_wstring(value-100)+L"%";
     case Ps2Value::AudioSync: {
         constexpr std::array en{L"Disabled",L"Time stretch"};
         constexpr std::array br{L"Desativado",L"Time stretch"};
