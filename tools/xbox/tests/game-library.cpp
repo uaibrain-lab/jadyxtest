@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include "jadyx/library/game_library.h"
+#include "jadyx/app/boot_media_route.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/storage/atomic_file.h"
 
@@ -35,6 +36,21 @@ int main() {
     std::error_code ec;
     fs::create_directory_symlink(root / "nested", root / "link", ec);
     if (!ec) assert(Jadyx::ScanGameLibrary(root).entries.size() == 3);
+    // Direct boot and library launch must agree on native engine eligibility.
+    assert(Jadyx::HasNativeWindowAdapter("disc.ps2.iso"));
+    assert(Jadyx::HasNativeWindowAdapter("jadyx-usb:/jadyx-games-a/Disc.X360.ISO"));
+    assert(Jadyx::HasNativeWindowAdapter("default.xex"));
+    assert(Jadyx::HasNativeWindowAdapter("disc.chd"));
+    assert(!Jadyx::HasNativeWindowAdapter("unassigned.iso"));
+    assert(!Jadyx::HasNativeWindowAdapter("eboot.bin"));
+    assert(!Jadyx::HasNativeWindowAdapter("switch.nsp"));
+    assert(!Jadyx::HasNativeWindowAdapter(Jadyx::MiiEditorLaunch));
+    assert(Jadyx::ResolveConfiguredGamePath("LocalState", "disc.ps2.iso") ==
+           "LocalState\\games\\disc.ps2.iso");
+    assert(Jadyx::ResolveConfiguredGamePath("LocalState", "jadyx-usb:/jadyx-games-a/game.xex") ==
+           "jadyx-usb:/jadyx-games-a/game.xex");
+    assert(Jadyx::ResolveConfiguredGamePath("", "disc.chd").empty());
+    assert(Jadyx::ResolveConfiguredGamePath("LocalState", "").empty());
     using Jadyx::MediaKind;
     assert(Jadyx::ClassifyMediaPath("game.iso") == MediaKind::AmbiguousDisc);
     assert(Jadyx::ClassifyMediaPath("jadyx-usb:/jadyx-games-a/Disc.PS2.ISO") == MediaKind::PS2Disc);

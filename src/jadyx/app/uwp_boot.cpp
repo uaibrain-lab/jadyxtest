@@ -42,6 +42,7 @@
 #include "jadyx/app/boot_crash.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/boot_media_route.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
 #include "jadyx/app/boot_state.h"
@@ -57,6 +58,7 @@
 #include "jadyx/pulse/pulse_sessions.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/utf8.h"
 #include "jadyx/ui/launch_splash.h"
 #include "video_core/frame_trace.h"
@@ -72,6 +74,7 @@ namespace {
 struct LaunchConfig {
     bool show_library = false;
     std::string library_pick;
+    std::string direct_game;
     bool output_4k = false;
     bool output_1080p = false;
     std::optional<Jadyx::Upscaling> upscaling;
@@ -84,6 +87,7 @@ struct LaunchConfig {
 /// What one session runs and where it presents.
 struct LaunchChoice {
     std::optional<std::string> library_game;
+    std::optional<std::string> direct_native_game;
     bool show_library = false;
     u64 library_program_id = 0;
     Jadyx::BootSurface game_surface;
@@ -183,6 +187,7 @@ LaunchConfig ReadLaunchConfig(const std::filesystem::path& install) {
     for (std::string line; std::getline(file, line);) {
         if (line == "library=1") cfg.show_library = true;
         else if (line.starts_with("library_pick=")) cfg.library_pick = line.substr(13);
+        else if (line.starts_with("game=")) cfg.direct_game = line.substr(5);
         else if (line == "output=4k") cfg.output_4k = true;
         else if (line == "output=1080p") cfg.output_1080p = true;
         // The same keys the boot reads (BootConfig), here only for the output size.
@@ -297,6 +302,19 @@ bool ChooseLaunch(const Jadyx::BootSurface& surface, u32 session, std::string& l
             }
         }
 
+        // Direct boot.cfg launches must use the same UI-thread adapters as
+        // library selections. Do not feed an XEX or PS2 disc into Eden.
+        if (!choice.show_library && HasNativeWindowAdapter(cfg.direct_game)) {
+            const auto local = winrt::to_string(
+                Windows::Storage::ApplicationData::Current().LocalFolder().Path());
+            auto direct_path = ResolveConfiguredGamePath(local, cfg.direct_game);
+            if (direct_path.empty()) {
+                WriteDiag("native direct boot: game path unavailable");
+                return false;
+            }
+            choice.direct_native_game = std::move(direct_path);
+        }
+
         choice.game_surface = ChooseGameSurface(surface, library_surface, cfg, choice.library_program_id, session);
         char program[17];
         std::snprintf(program, sizeof(program), "%016llX",
@@ -318,7 +336,7 @@ bool ChooseLaunch(const Jadyx::BootSurface& surface, u32 session, std::string& l
     return true;
 }
 
-// The native Eden route remains the only registered engine until a real adapter is linked.
+// Worker dispatch: PS2 and Xenia are owned by the CoreWindow thread.
 constexpr int EngineUnavailable = 10001;
 constexpr int DiscUnassigned = 10002;
 
@@ -327,6 +345,16 @@ int RunDispatchedBoot(const std::string& path, const Jadyx::BootSurface& surface
     if (path != Jadyx::MiiEditorLaunch) {
         const auto media = Jadyx::ClassifyMediaPath(path);
         if (media == Jadyx::MediaKind::AmbiguousDisc) return DiscUnassigned;
+        if (media == Jadyx::MediaKind::NativePortExecutable) {
+            // Validate the currently selected dump, including its native
+            // storage access. Do not launch Eden or an external application.
+            if (Jadyx::ResolveDirectGow3Dump(path).empty()) {
+                WriteDiag("GoW III: incomplete dump or unavailable native storage");
+                return 16;
+            }
+            WriteDiag("GoW III: dump preflight passed; embedded engine not linked");
+            return EngineUnavailable;
+        }
         if (Jadyx::IsForeignMedia(media)) return EngineUnavailable;
     }
     return Jadyx::RunHeadlessBoot(path, surface, config);
@@ -361,9 +389,13 @@ void RunBootWorker(const Jadyx::BootSurface& surface, const std::optional<std::s
         }
         if (library_game || !config.game.empty()) {
             // A game= path on the player's storage (jadyx-usb:/...) opens as in the library.
-            nro_path = library_game                       ? *library_game
-                       : Jadyx::IsStoragePath(config.game) ? config.game
-                                                           : local_path + "\\games\\" + config.game;
+            nro_path = library_game ? *library_game :
+                       Jadyx::ResolveConfiguredGamePath(local_path, config.game);
+            if (nro_path.empty()) {
+                WriteDiag("boot: selected game path unavailable");
+                boot_status.store(16);
+                return;
+            }
             if (config.run_seconds == 0 && !config.play) {
                 config.run_seconds = Jadyx::DEFAULT_GAME_RUN_SECONDS;
             }
@@ -372,7 +404,11 @@ void RunBootWorker(const Jadyx::BootSurface& surface, const std::optional<std::s
                                    : std::to_string(config.run_seconds) + " s"));
         }
     } catch (...) {
-        WriteDiag("FAILED resolving Package.InstalledLocation");
+        // Never fall back to boot.nro after a selected game's setup failed.
+        // The completion guard lets the owning thread recover the library.
+        WriteDiag("boot: failed resolving session configuration or storage");
+        boot_status.store(2);
+        return;
     }
     ApplyProcessMemoryLimit(config.memory_limit_mib);
     // Capture any early throw to the diag file instead of a silent exit.
@@ -608,14 +644,16 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             if (choice.library_game && *choice.library_game != MiiEditorLaunch)
                 focus_path = *choice.library_game;
 
-            if (choice.library_game && NativeXeniaCandidate(*choice.library_game)) {
+            const auto& native_game = choice.library_game ? choice.library_game : choice.direct_native_game;
+            if (native_game && NativeXeniaCandidate(*native_game)) {
                 library_active = true;
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                const int status = RunNativeXenia(window, choice.game_surface, *choice.library_game);
+                const int status = RunNativeXenia(window, choice.game_surface, *native_game);
                 library_active = false;
-                if (host_closed || status == NativeXeniaReleaseFailed) return;
+                WriteDiag("Xenia: session returned " + std::to_string(status));
+                if (host_closed || status == NativeXeniaReleaseFailed || !choice.show_library) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
@@ -627,16 +665,17 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 return;
             }
 
-            if (choice.library_game && NativePs2Candidate(*choice.library_game)) {
+            if (native_game && NativePs2Candidate(*native_game)) {
                 // The library has stopped its workers and released its D3D12 canvas.
                 // Unlike Eden, the PCSX2 attach and polling must be on this UI thread.
                 library_active = true; // Do not send foreign input into Eden.
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                const int status = RunNativePs2(window, choice.game_surface, *choice.library_game);
+                const int status = RunNativePs2(window, choice.game_surface, *native_game);
                 library_active = false;
-                if (host_closed || status == NativePs2ReleaseFailed) return;
+                WriteDiag("PS2: session returned " + std::to_string(status));
+                if (host_closed || status == NativePs2ReleaseFailed || !choice.show_library) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
