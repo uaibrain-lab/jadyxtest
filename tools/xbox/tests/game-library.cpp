@@ -5,6 +5,8 @@
 #include <fstream>
 #include <iostream>
 #include "jadyx/library/game_library.h"
+#include "jadyx/library/gow3_graphics_settings.h"
+#include "jadyx/storage/atomic_file.h"
 
 int main() {
     namespace fs = std::filesystem;
@@ -47,5 +49,31 @@ int main() {
         if (entry.relative_path == "disc.ps2.iso") assert(entry.platform == Jadyx::GamePlatform::PS2);
         if (entry.relative_path == "disc.x360.iso") assert(entry.platform == Jadyx::GamePlatform::Xbox360);
     }
+    // A graphics edit must not overwrite other engine settings or future values.
+    const std::string current = "# engine\r\nrender_resolution=900p\r\nasync_shaders=0\n"
+                                "deferred_readback=future\nstale_readback=1";
+    const auto updated = Jadyx::UpdateGow3GraphicsChoice(current, 1, 1);
+    assert(updated == "# engine\r\nrender_resolution=900p\r\n"
+                      "deferred_readback=future\nstale_readback=1\nasync_shaders=1\n");
+    assert(Jadyx::ParseGow3Graphics(updated).choices[1] == 1);
+    assert(Jadyx::UpdateGow3GraphicsChoice(current, 4, 0) == current);
+    assert(Jadyx::UpdateGow3GraphicsChoice("async_shaders=0\nasync_shaders=1\n", 1, 0)
+           == "async_shaders=0\n");
+    // Empty, block-aligned and binary reads; failure must preserve the destination.
+    const auto config = root / "profile" / "graphics.cfg";
+    assert(!Jadyx::ReadWholeFile(config));
+    assert(Jadyx::WriteFileAtomically(config, ""));
+    assert(Jadyx::ReadWholeFile(config) == std::optional<std::string>{""});
+    const std::string bytes(4096, '\0');
+    assert(Jadyx::WriteFileAtomically(config, bytes));
+    assert(Jadyx::ReadWholeFile(config) == std::optional<std::string>{bytes});
+    assert(Jadyx::WriteFileAtomically(config, updated));
+    assert(Jadyx::ReadWholeFile(config) == std::optional<std::string>{updated});
+    const auto directory = root / "profile" / "not-a-file";
+    fs::create_directory(directory);
+    assert(!Jadyx::WriteFileAtomically(directory, "bad"));
+    assert(fs::is_directory(directory));
+    assert(!fs::exists(directory.string() + ".tmp"));
+    assert(!Jadyx::ReadWholeFile(directory));
     std::cout << "PASS library extensions, explicit ISO platform, relative paths, nesting, cancellation, empty/missing and links\n";
 }

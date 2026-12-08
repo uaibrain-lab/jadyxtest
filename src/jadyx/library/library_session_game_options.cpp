@@ -578,18 +578,21 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Up) row = (row + 3) % 4;
         if (actions & Down) row = (row + 1) % 4;
         if (actions & (Play | Left | Right)) {
-            auto next = game_options.gow3_graphics;
-            const std::size_t count = row == 0 ? Gow3Resolutions.size() : 2;
-            next.choices[row] = (next.choices[row] + (actions & Left ? count-1 : 1)) % count;
             bool saved = false;
             try {
                 const auto path = Gow3GraphicsPath();
                 const auto original = ReadWholeFile(path);
-                // Never replace an existing unreadable configuration with defaults.
-                if (original || !std::filesystem::exists(path))
-                    saved = WriteFileAtomically(path, UpdateGow3Graphics(original.value_or(""), next));
+                // Re-read the engine's current values rather than write a stale UI
+                // snapshot. Never replace an existing unreadable configuration.
+                if (original || !std::filesystem::exists(path)) {
+                    const auto current = ParseGow3Graphics(original.value_or(""));
+                    const std::size_t count = row == 0 ? Gow3Resolutions.size() : 2;
+                    const auto choice = (current.choices[row] + (actions & Left ? count - 1 : 1)) % count;
+                    const auto updated = UpdateGow3GraphicsChoice(original.value_or(""), row, choice);
+                    saved = WriteFileAtomically(path, updated);
+                    if (saved) game_options.gow3_graphics = ParseGow3Graphics(updated);
+                }
             } catch (...) {}
-            if (saved) game_options.gow3_graphics = next;
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
         dirty = true;
