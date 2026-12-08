@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,13 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1372> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1423> Ps2Rows{
+    Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugDevice",L"Graphics debug device",L"Dispositivo gráfico de depuração",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugBlend",L"Debug blending",L"Blending de depuração",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","FMVAspectRatioSwitch",L"FMV aspect override",L"Proporção de vídeos FMV",Ps2Value::FmvAspect,0,4,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -1288,6 +1294,26 @@ inline constexpr std::array<Ps2Row, 1372> Ps2Rows{
     Ps2Row{Ps2Page::Controls,"Controls","P8_Macro16Pressure",L"Macro 16 · Pressure",L"Macro 16 · Pressão",Ps2Value::Percent,0,100,5,8,16},
     Ps2Row{Ps2Page::Controls,"Controls","P8_Macro16Deadzone",L"Macro 16 · Trigger deadzone",L"Macro 16 · Zona morta do gatilho",Ps2Value::Percent,0,100,5,8,16},
     Ps2Row{Ps2Page::Controls,"Controls","P8_Macro16Toggle",L"Macro 16 · Press to toggle",L"Macro 16 · Alternar ao pressionar",Ps2Value::Toggle,0,1,1,8,16},
+    Ps2Row{Ps2Page::System,"System","EnableThreadPinning",L"Thread pinning",L"Fixar threads aos núcleos",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","CdvdPrecache",L"Precache disc in RAM",L"Pré-carregar disco na RAM",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","CdvdVerboseReads",L"Verbose disc reads",L"Registro detalhado de leitura de disco",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","HostFs",L"Host filesystem",L"Sistema de arquivos host",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","InhibitScreensaver",L"Inhibit screensaver",L"Impedir proteção de tela",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","WarnAboutUnsafeSettings",L"Warn about unsafe settings",L"Avisar sobre ajustes inseguros",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","ManuallySetRealTimeClock",L"Use manual RTC (on boot)",L"Usar relógio manual (ao iniciar)",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","RtcYear",L"RTC year",L"Ano do relógio virtual",Ps2Value::RtcYear,0,99,1},
+    Ps2Row{Ps2Page::System,"System","RtcMonth",L"RTC month",L"Mês do relógio virtual",Ps2Value::Integer,1,12,1},
+    Ps2Row{Ps2Page::System,"System","RtcDay",L"RTC day",L"Dia do relógio virtual",Ps2Value::Integer,1,31,1},
+    Ps2Row{Ps2Page::System,"System","RtcHour",L"RTC hour",L"Hora do relógio virtual",Ps2Value::Integer,0,23,1},
+    Ps2Row{Ps2Page::System,"System","RtcMinute",L"RTC minute",L"Minuto do relógio virtual",Ps2Value::Integer,0,59,1},
+    Ps2Row{Ps2Page::System,"System","RtcSecond",L"RTC second",L"Segundo do relógio virtual",Ps2Value::Integer,0,59,1},
+    Ps2Row{Ps2Page::System,"System","EnableEE",L"EE recompiler",L"Recompilador EE",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","EnableIOP",L"IOP recompiler",L"Recompilador IOP",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","EnableVU0",L"VU0 recompiler",L"Recompilador VU0",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","EnableVU1",L"VU1 recompiler",L"Recompilador VU1",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","EnableFastmem",L"Fast memory access",L"Acesso rápido à memória",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","PauseOnTLBMiss",L"Pause on TLB miss",L"Pausar em falha de TLB",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"System","ExtraMemory",L"Extended RAM (dev console)",L"RAM estendida (console dev)",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","BiosFile",L"BIOS file (internal)",L"Arquivo BIOS (interno)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"System","FastBoot",L"Fast boot",L"Inicialização rápida",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"System","FastForwardBoot",L"Fast-forward boot",L"Acelerar inicialização",Ps2Value::Toggle,0,1,1},
@@ -1363,6 +1389,30 @@ inline constexpr std::array<Ps2Row, 1372> Ps2Rows{
     Ps2Row{Ps2Page::System,"Hotkeys","IncreaseVolume",L"Hotkey · Increase volume",L"Atalho · Aumentar volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","DecreaseVolume",L"Hotkey · Decrease volume",L"Atalho · Reduzir volume",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ReloadPatches",L"Hotkey · Reload patches",L"Atalho · Recarregar patches",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SwapMemCards",L"Hotkey · Swap memory cards",L"Atalho · Trocar memory cards",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadBackupStateFromSlot",L"Hotkey · Load backup state",L"Atalho · Carregar cópia de estado",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateAndSelectNextSlot",L"Hotkey · Save and select next slot",L"Atalho · Salvar e selecionar próximo slot",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SelectNextSlotAndSaveState",L"Hotkey · Select next slot and save",L"Atalho · Selecionar próximo slot e salvar",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot1",L"Hotkey · Save state to slot 1",L"Atalho · Salvar estado no slot 1",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot1",L"Hotkey · Load state from slot 1",L"Atalho · Carregar estado do slot 1",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot2",L"Hotkey · Save state to slot 2",L"Atalho · Salvar estado no slot 2",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot2",L"Hotkey · Load state from slot 2",L"Atalho · Carregar estado do slot 2",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot3",L"Hotkey · Save state to slot 3",L"Atalho · Salvar estado no slot 3",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot3",L"Hotkey · Load state from slot 3",L"Atalho · Carregar estado do slot 3",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot4",L"Hotkey · Save state to slot 4",L"Atalho · Salvar estado no slot 4",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot4",L"Hotkey · Load state from slot 4",L"Atalho · Carregar estado do slot 4",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot5",L"Hotkey · Save state to slot 5",L"Atalho · Salvar estado no slot 5",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot5",L"Hotkey · Load state from slot 5",L"Atalho · Carregar estado do slot 5",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot6",L"Hotkey · Save state to slot 6",L"Atalho · Salvar estado no slot 6",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot6",L"Hotkey · Load state from slot 6",L"Atalho · Carregar estado do slot 6",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot7",L"Hotkey · Save state to slot 7",L"Atalho · Salvar estado no slot 7",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot7",L"Hotkey · Load state from slot 7",L"Atalho · Carregar estado do slot 7",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot8",L"Hotkey · Save state to slot 8",L"Atalho · Salvar estado no slot 8",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot8",L"Hotkey · Load state from slot 8",L"Atalho · Carregar estado do slot 8",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot9",L"Hotkey · Save state to slot 9",L"Atalho · Salvar estado no slot 9",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot9",L"Hotkey · Load state from slot 9",L"Atalho · Carregar estado do slot 9",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot10",L"Hotkey · Save state to slot 10",L"Atalho · Salvar estado no slot 10",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot10",L"Hotkey · Load state from slot 10",L"Atalho · Carregar estado do slot 10",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Achievements","Enabled",L"Enable achievements",L"Ativar conquistas",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","ChallengeMode",L"Hardcore (blocks state loading)",L"Hardcore (bloqueia carregar estados)",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","SpectatorMode",L"Spectator mode",L"Modo espectador",Ps2Value::Toggle,0,1,1},
@@ -1395,6 +1445,7 @@ inline constexpr std::array<Ps2Row, 1372> Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","Slot7",L"Memory card 2C",L"Memory card 2C",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","Card8File",L"Card 2D file",L"Arquivo memory card 2D",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot8",L"Memory card 2D",L"Memory card 2D",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","BackupSavestate",L"Create save state backups",L"Criar cópias de save states",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","ResumeOnBoot",L"Resume last session",L"Retomar última sessão",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","CompressionType",L"Save state compression",L"Compressão de save state",Ps2Value::CompressionType,0,2,1},
@@ -1661,6 +1712,12 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::CompressionLevel: {
         constexpr std::array en{L"Low",L"Medium",L"High",L"Very high"};
         constexpr std::array br{L"Baixo",L"Médio",L"Alto",L"Muito alto"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
+    case Ps2Value::RtcYear: return std::to_wstring(2000+value);
+    case Ps2Value::FmvAspect: {
+        constexpr std::array en{L"Off",L"Auto 4:3/3:2",L"4:3",L"16:9",L"10:7"};
+        constexpr std::array br{L"Desativado",L"Automático 4:3/3:2",L"4:3",L"16:9",L"10:7"};
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::Aspect: {
