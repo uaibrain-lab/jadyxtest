@@ -97,7 +97,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     using MenuExitSave = int (*)(int);
     const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
     const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc && menu_exit_save;
-    if (!menu_available) WriteDiag("PS2: optional menu extension missing; legacy exit chord");
+    if (!menu_available) {
+        WriteDiag("PS2: required native in-game menu exports missing");
+        return NativePs2Unavailable;
+    }
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
         api->struct_size < sizeof(UaiBrainPs2CoreApiV2) || !api->attach_xaml_surface ||
