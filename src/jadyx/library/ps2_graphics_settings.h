@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1333> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1356> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
@@ -58,6 +58,29 @@ inline constexpr std::array<Ps2Row, 1333> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowCPU",L"Show CPU usage",L"Mostrar uso de CPU",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowGPU",L"Show GPU usage",L"Mostrar uso de GPU",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","ShowIndicators",L"Show status indicators",L"Mostrar indicadores de estado",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdBoldText",L"Bold OSD text",L"Texto OSD em negrito",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowVersion",L"Show emulator version",L"Mostrar versão do emulador",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowHardwareInfo",L"Show hardware information",L"Mostrar informações de hardware",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowGSStats",L"Show GS statistics",L"Mostrar estatísticas GS",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowGPUDebug",L"Show GPU debug information",L"Mostrar depuração da GPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowGPUStats",L"Show GPU pipeline statistics",L"Mostrar estatísticas do pipeline GPU",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowFrameTimes",L"Show frame times",L"Mostrar tempos de quadro",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowSettings",L"Show active settings",L"Mostrar configurações ativas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdshowPatches",L"Show active patches",L"Mostrar patches ativos",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowInputs",L"Show controller inputs",L"Mostrar entradas dos controles",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowVideoCapture",L"Show video capture status",L"Mostrar estado da captura de vídeo",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowInputRec",L"Show input recording status",L"Mostrar estado da gravação de entradas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdShowTextureReplacements",L"Show texture replacement status",L"Mostrar estado das texturas substitutas",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OrganizeScreenshotsByGame",L"Organize screenshots by game",L"Organizar capturas por jogo",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OrganizeVideoCaptureByGame",L"Organize recordings by game",L"Organizar gravações por jogo",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","autoflush_sw",L"Software renderer auto flush",L"Flush automático do renderizador software",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","DisablePrimitiveID",L"Disable primitive ID alpha test",L"Desativar teste alfa por ID de primitiva",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","VsyncQueueSize",L"Maximum frame latency",L"Latência máxima de quadros",Ps2Value::Frames,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","extrathreads",L"Software rendering threads",L"Threads de renderização por software",Ps2Value::Integer,0,10,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdMessagesPos",L"OSD message position",L"Posição das mensagens OSD",Ps2Value::OsdPosition,0,9,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdPerformancePos",L"OSD performance position",L"Posição do desempenho OSD",Ps2Value::OsdPosition,0,9,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdScale",L"OSD scale",L"Escala OSD",Ps2Value::Percent,25,500,5},
+    Ps2Row{Ps2Page::Graphics,"Graphics","OsdMargin",L"OSD margin",L"Margem OSD",Ps2Value::Pixels,0,100,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","pcrtc_antiblur",L"Anti-blur",L"Redução de borrão",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","HWROV",L"Rasterizer ordered views",L"Rasterização ordenada (ROV)",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UserHacks",L"Manual hardware fixes",L"Correções manuais de hardware",Ps2Value::Toggle,0,1,1},
@@ -1482,6 +1505,11 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::GsCompression: { constexpr std::array a{L"Uncompressed",L"LZMA",L"Zstandard"}; constexpr std::array b{L"Sem compressão",L"LZMA",L"Zstandard"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
     case Ps2Value::TriFilter: { constexpr std::array a{L"Auto",L"Off",L"PS2",L"Forced"}; constexpr std::array b{L"Automático",L"Desativado",L"PS2",L"Forçado"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
     case Ps2Value::Alignment: { constexpr std::array a{L"Top left",L"Top center",L"Top right",L"Center left",L"Center",L"Center right",L"Bottom left",L"Bottom center",L"Bottom right"}; constexpr std::array b{L"Superior esquerdo",L"Superior centro",L"Superior direito",L"Centro esquerdo",L"Centro",L"Centro direito",L"Inferior esquerdo",L"Inferior centro",L"Inferior direito"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
+    case Ps2Value::OsdPosition: {
+        constexpr std::array en{L"None",L"Top left",L"Top center",L"Top right",L"Center left",L"Center",L"Center right",L"Bottom left",L"Bottom center",L"Bottom right"};
+        constexpr std::array br{L"Nenhum",L"Superior esquerdo",L"Superior centro",L"Superior direito",L"Centro esquerdo",L"Centro",L"Centro direito",L"Inferior esquerdo",L"Inferior centro",L"Inferior direito"};
+        return (pt ? br : en)[static_cast<std::size_t>(value)];
+    }
     case Ps2Value::Pixels: return std::to_wstring(value)+L" px";
     case Ps2Value::Seconds: return std::to_wstring(value)+L" s";
     case Ps2Value::SignedOffset: return std::to_wstring(value-4096);
